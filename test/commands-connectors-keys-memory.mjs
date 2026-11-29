@@ -12,13 +12,17 @@ const KEY = {credential_id: randomUUID(), label: "work", masked_credential: "sk-
 const ARCHIVE = Buffer.from("export bytes");
 let polls = 0;
 const api = await fakeApi({
-  "GET /v1/connectors": () => ({items: [{name: "Photos"}], next_cursor: null, third_party: [
+  "GET /v1/connectors": () => ({items: [{connector_id: "apple_photos", name: "Photos"}, {connector_id: "apple_calendar", name: "Calendar"}], next_cursor: null, third_party: [
     {connector_id: "notion", name: "Notion", access_kind: "remote_mcp", auth_methods: ["oauth"]},
     {connector_id: "acme", name: "Acme", access_kind: "reviewed_api", auth_methods: ["api_key"]},
     {connector_id: "ledger", name: "Ledger", access_kind: "reviewed_api", auth_methods: ["user_fields"],
       user_credential: {kind: "api_credentials", setup_url: "https://ledger.example/keys", fields: [{name: "account", label: "Account ID"}, {name: "token", label: "Token"}]}}]}),
   "GET /v1/agents/{agent_id}/third-party-connections": () => ({items: [NOTION], next_cursor: null}),
-  "GET /v1/agents/{agent_id}/connector-connections": () => ({items: [], next_cursor: null}),
+  // one native connector twice (another installation and this one), plus a third-party row
+  "GET /v1/agents/{agent_id}/connector-connections": () => ({items: [
+    {connector_id: "apple_calendar", effective_status: "other_installation", is_current_installation: false, updated_at: "2026-11-29T10:00:00Z"},
+    {connector_id: "apple_calendar", effective_status: "connected", is_current_installation: true, updated_at: "2026-11-28T10:00:00Z"},
+    {connector_id: "notion", effective_status: "disconnected", is_current_installation: true, updated_at: "2026-11-29T10:00:00Z"}], next_cursor: null}),
   "POST /v1/agents/{agent_id}/third-party-connections/oauth": () => ({attempt_id: "att-1", authorization_url: "https://auth.example/start"}),
   "GET /v1/agents/{agent_id}/third-party-connections/oauth/{attempt_id}": () => (++polls < 2 ? {status: "pending"} : {status: "completed", connection_id: "c-9"}),
   "POST /v1/agents/{agent_id}/third-party-connections": r => ({...NOTION, connection_id: "c-new", display_name: r.body.display_name ?? "Acme", tools: [{}]}),
@@ -53,7 +57,9 @@ assert.equal((await run(["connector", "connect", "--mcp-url", "https://mcp.examp
 const unreviewed = await run(["connector", "connect", "--mcp-url", "https://mcp.example/sse", "--unreviewed", "--name", "Mine"]);
 assert.equal(unreviewed.code, 64); assert.match(unreviewed.stderr, /your own decision/);
 assert.ok(!api.requests.some(r => r.body?.custom_mcp_url), "nothing connected without a person at a terminal");
-assert.match((await run(["connector"])).stdout, /Notion\s+ok\s+yes\s+view=allow manage=ask/);
+const listed = (await run(["connector"])).stdout;
+assert.match(listed, /Notion\s+ok\s+yes\s+view=allow manage=ask/);
+assert.match(listed, /On the phone: Calendar \(connected\)$/, "one row per native connector, this installation first; third-party rows are listed above");
 assert.equal((await run(["connector", "allow", "notion", "manage=allow"])).code, 64, "allow needs a person at a terminal");
 assert.equal(last("PATCH /v1/agents/{agent_id}/third-party-connections/{connection_id}/items"), undefined);
 await run(["connector", "allow", "notion", "manage=ask", "view=deny"]);
@@ -68,7 +74,9 @@ assert.equal(last("DELETE /v1/agents/{agent_id}/third-party-connections/{connect
 await run(["key", "add", "--base-url", "https://llm.example/v1", "--label", "lab"], "sk-new\n");
 const added = last("POST /v1/provider-credentials").body;
 assert.deepEqual({...added, client_credential_id: undefined}, {client_credential_id: undefined, endpoint: {kind: "openai_compatible", base_url: "https://llm.example/v1"}, credential: "sk-new", label: "lab"});
-assert.equal((await run(["key", "add", "--provider", "openai"], "")).code, 1, "an empty value changes nothing");
+const empty = await run(["key", "add", "--provider", "openai"], "");
+assert.equal(empty.code, 1, "an empty value changes nothing");
+assert.match(empty.stderr, /secret value typed by the user/, "a coding agent with nothing piped is told to hand it to the person");
 await run(["key", "label", "work", "personal"]);
 assert.deepEqual(last("PATCH /v1/provider-credentials/{credential_id}").body, {expected_version: 2, label: "personal"});
 await run(["key", "rotate", "work"], "sk-rotated\n");

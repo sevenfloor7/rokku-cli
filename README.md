@@ -158,7 +158,7 @@ The CLI itself and your coding agent's own usage don't count toward Rokku. Work 
 ## Troubleshooting
 
 - **`rokku: command not found`.** npm's global bin folder isn't on your `PATH`. Run `npm prefix -g` and add its `bin` folder to `PATH`.
-- **Behind a proxy.** The CLI follows `HTTPS_PROXY` / `HTTP_PROXY` on Node 22.21+ and 24+. On older Node it can't, and says so when Rokku is unreachable.
+- **Behind a proxy.** The CLI follows `HTTPS_PROXY` / `HTTP_PROXY` on Node 24.14+ and 25.4+. On Node 22.21+ and 24.0–24.13, also set `NODE_USE_ENV_PROXY=1`. Older Node can't use a proxy, and the CLI says so when Rokku is unreachable.
 - **Push says the creation changed.** Someone (or your Rokku agent) published a newer version. Run `rokku pull` again and redo your change on top.
 
 Exit codes for scripts: 0 ok, 1 error, 2 not yet (`data wait` / `data watch --once`), 3 not logged in, 4 conflict (someone changed it first), 5 Rokku unreachable or busy (retry later), 6 publication checks failed, 64 bad arguments.
