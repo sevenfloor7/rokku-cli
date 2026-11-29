@@ -23,7 +23,7 @@ proxy.on("connect", (incoming, client, head) => {
 });
 const port = await new Promise(done => proxy.listen(0, "127.0.0.1", () => done(proxy.address().port)));
 
-// Node 22.21+ and 24+ can route fetch through HTTP(S)_PROXY; older Node can't, and the CLI says so when Rokku is unreachable.
+// Node 24.14+ and 25.4+ have http.setGlobalProxyFromEnv, which the CLI calls; earlier Node needs NODE_USE_ENV_PROXY=1 (22.21+) or can't proxy.
 if (http.setGlobalProxyFromEnv) {
   const viaProxy = await api.run(["whoami"], "", {HTTP_PROXY: `http://127.0.0.1:${port}`});
   assert.equal(viaProxy.code, 0, viaProxy.stderr);
@@ -44,7 +44,7 @@ const dropper = createServer((incoming) => incoming.socket.destroy());
 const dropPort = await new Promise(done => dropper.listen(0, "127.0.0.1", () => done(dropper.address().port)));
 const dropped = await api.run(["whoami"], "", {ROKKU_API: `http://127.0.0.1:${dropPort}`, HTTPS_PROXY: "http://127.0.0.1:9"});
 assert.equal(dropped.code, 5);
-assert.match(dropped.stderr, /The connection to Rokku dropped \([A-Z_]+\); try again$/);
+assert.match(dropped.stderr, /The connection to Rokku dropped \([A-Z_]+\)\. Try again\.$/);
 assert.doesNotMatch(dropped.stderr, /Node|proxy/);
 dropper.close();
 

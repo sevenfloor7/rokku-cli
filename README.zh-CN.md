@@ -128,7 +128,7 @@ CLI 本身和编程 Agent 自己的用量不算 Rokku 的额度。Rokku 替你�
 ## 常见问题
 
 - **`rokku: command not found`：** npm 的全局 bin 目录不在 `PATH` 里。运行 `npm prefix -g`，把它下面的 `bin` 目录加进 `PATH`。
-- **在代理后面：** 在 Node 22.21+ 和 24+ 上，CLI 会使用 `HTTPS_PROXY` / `HTTP_PROXY`。更老的 Node 用不了代理，连不上 Rokku 时会说明。
+- **在代理后面：** 在 Node 24.14+ 和 25.4+ 上，CLI 会直接使用 `HTTPS_PROXY` / `HTTP_PROXY`；在 Node 22.21+ 和 24.0–24.13 上，还要设置 `NODE_USE_ENV_PROXY=1`。更老的 Node 用不了代理，连不上 Rokku 时会说明。
 - **推送时提示作品已经变了：** 有人或你的 Rokku Agent 发布了更新的版本。先重新 `rokku pull`，再把你的改动加上去。
 
 ## 参与开发
