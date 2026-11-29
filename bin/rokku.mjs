@@ -297,13 +297,17 @@ if (major < 20 || (major === 20 && minor < 11)) {
 
 // Node's fetch ignores HTTPS_PROXY and friends unless told to use them; Node 22.21+ and 24+ can.
 const proxied = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"].some(name => process.env[name]);
-const proxyHint = proxied && !http.setGlobalProxyFromEnv ? `; HTTPS_PROXY is set, but Node ${process.versions.node} can't use it from here (use Node 24 or newer)` : "";
+const proxyHint = proxied && !http.setGlobalProxyFromEnv ? `; HTTPS_PROXY is set, but Node ${process.versions.node} can't use it from here (use Node 22.21 or newer)` : "";
+// A connection that opened and then dropped says nothing about the network setup or proxy: just retry.
+const DROPPED = new Set(["ECONNRESET", "EPIPE", "UND_ERR_SOCKET", "UND_ERR_CLOSED"]);
 if (proxied && http.setGlobalProxyFromEnv) http.setGlobalProxyFromEnv();
 
 main().catch(error => {
-  const network = error?.name === "TimeoutError" || error?.message === "fetch failed";
+  // "terminated" is a response body cut off mid-download.
+  const network = error?.name === "TimeoutError" || error?.message === "fetch failed" || error?.message === "terminated";
   const message = error instanceof CliError ? error.message :
     error?.name === "TimeoutError" ? "Rokku did not answer in time; try again" :
+    error?.message === "terminated" || (error?.message === "fetch failed" && DROPPED.has(error.cause?.code)) ? `The connection to Rokku dropped (${error.cause?.code ?? "terminated"}); try again` :
     error?.message === "fetch failed" ? `Could not reach Rokku (${error.cause?.code ?? "network error"}): check this laptop's network${proxied ? " and proxy" : ""}${proxyHint}` :
     error?.stack ?? String(error);
   process.stderr.write(`rokku: ${message}\n`);

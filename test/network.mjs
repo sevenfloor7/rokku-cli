@@ -39,5 +39,14 @@ assert.equal(unreachable.code, 5);
 assert.match(unreachable.stderr, /Could not reach Rokku \(ECONNREFUSED\): check this laptop's network$/);
 assert.doesNotMatch(unreachable.stderr, /even hour/);
 
+// A server that accepts the connection and then drops it: a retry, not a network or proxy problem.
+const dropper = createServer((incoming) => incoming.socket.destroy());
+const dropPort = await new Promise(done => dropper.listen(0, "127.0.0.1", () => done(dropper.address().port)));
+const dropped = await api.run(["whoami"], "", {ROKKU_API: `http://127.0.0.1:${dropPort}`, HTTPS_PROXY: "http://127.0.0.1:9"});
+assert.equal(dropped.code, 5);
+assert.match(dropped.stderr, /The connection to Rokku dropped \([A-Z_]+\); try again$/);
+assert.doesNotMatch(dropped.stderr, /Node|proxy/);
+dropper.close();
+
 proxy.closeAllConnections(); proxy.close(); api.close();
 console.log("ok — requests follow HTTP(S)_PROXY; an unreachable Rokku is reported as a network problem");

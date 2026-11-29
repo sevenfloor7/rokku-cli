@@ -63,6 +63,7 @@ const gateway = createServer(async (request, response) => {
 const gatewayPort = await listen(gateway);
 
 const AGENT = randomUUID(), CONV = randomUUID(), BOARD = randomUUID(), S_TITLE = "Team Decisions";
+const NOTES = randomUUID(), PDF = Buffer.from("%PDF-1.4 test");
 const b64 = text => Buffer.from(text).toString("base64");
 state.latest = 3;
 state.stored = {3: {manifest: {schema_version: 2, entrypoint: "worker.mjs", modules: ["worker.mjs"], assets: ["index.html", "old.css"]},
@@ -133,6 +134,13 @@ const apiServer = createServer(async (request, response) => {
     state.stored[state.latest] = {files: input.files, manifest: input.manifest};
     return json(response, 200, ok({artifact_id: BOARD, artifact_version: state.latest, title: S_TITLE, deployment: {deployment_state: "prepared"}}));
   }
+  // A file creation: its stored bytes are the file itself, not a source tar.
+  const file = new RegExp(`^/v1/agents/${AGENT}/artifacts/${NOTES}/versions/1(/content)?$`).exec(url.pathname);
+  if (file) {
+    if (file[1]) { response.writeHead(200, {"Content-Type": "application/pdf"}); return response.end(PDF); }
+    return json(response, 200, ok({artifact_version: 1, artifact_type: "pdf", filename: "notes.pdf", mime_type: "application/pdf", manifest: null,
+      size_bytes: PDF.length, sha256: createHash("sha256").update(PDF).digest("hex"), content_url: `http://127.0.0.1:${apiPort}${url.pathname}/content?grant=g`}));
+  }
   const version = new RegExp(`^${versionsPath}/(\\d+)(/content)?$`).exec(url.pathname);
   if (version) {
     const stored = state.stored[version[1]], tar = tarOf(stored.files);
@@ -145,7 +153,7 @@ const apiServer = createServer(async (request, response) => {
   if (url.pathname === `/v1/agents/${AGENT}/artifacts`)
     return json(response, 200, ok({items: [
       {artifact_id: BOARD, title: S_TITLE, artifact_type: "html_app", latest_version: state.latest, app_url: `http://127.0.0.1:${gatewayPort}`},
-      {artifact_id: randomUUID(), title: "Notes PDF", artifact_type: "pdf", latest_version: 1, app_url: null},
+      {artifact_id: NOTES, title: "Notes PDF", artifact_type: "pdf", latest_version: 1, app_url: null},
     ], next_cursor: null}));
   if (url.pathname === `/v1/agents/${AGENT}/conversations/${CONV}/messages` && request.method === "POST") {
     assert.ok(request.headers["idempotency-key"]);
@@ -298,6 +306,11 @@ await fails(/not a PNG/, "create", iconless, "--description", "d", "--icon", joi
 
 // pull → edit → push builds on the pulled version; a never-pulled directory must say its base
 const pulledDir = join(mkdtempSync(join(tmpdir(), "rokku-pull-")), "team");
+// a file creation is saved as its file, with no pull record: there is no source to push
+const fileDir = mkdtempSync(join(tmpdir(), "rokku-file-"));
+assert.match(await run("pull", "Notes PDF", fileDir), /is a pdf file, not source you can edit and push; saved v1 as .*notes\.pdf/);
+assert.deepEqual(readFileSync(join(fileDir, "notes.pdf")), PDF);
+assert.equal(existsSync(join(fileDir, ".rokku-pulled.json")), false);
 assert.match(await run("pull", "team", pulledDir), /Pulled Team Decisions v3/);
 assert.equal(readFileSync(join(pulledDir, "index.html"), "utf8"), "<html>v3</html>");
 assert.equal(JSON.parse(readFileSync(join(pulledDir, "manifest.json"), "utf8")).entrypoint, "worker.mjs");
