@@ -1,5 +1,5 @@
 // In-memory DATA with the shape the agent guide's topic=data describes (get/page/receipt/putResult/deleteResult).
-export function memoryData({pageSize = 2} = {}) {
+export function memoryData({pageSize = 2, limitBytes = 65536} = {}) {
   const PAGE = pageSize;
   const tables = new Map(), receipts = new Map();
   let generation = 1, dataRevision = 0;
@@ -11,6 +11,9 @@ export function memoryData({pageSize = 2} = {}) {
     if (!deleted && (mutation.value === null || typeof mutation.value !== "object" || Array.isArray(mutation.value)))
       throw Error("value must be an object");
     if (!deleted && typeof mutation.sortKey !== "string") throw Error("sortKey required");
+    // Like DATA since release 26: an oversized value is rejected with the sizes, not thrown.
+    const inputBytes = deleted ? 0 : Buffer.byteLength(JSON.stringify(mutation.value));
+    if (inputBytes > limitBytes) return {kind: "rejected", reason: "too_large", limitBytes, inputBytes};
     // Rokku DATA refuses records over about 16 KB (seen on test as a 503).
     if (!deleted && new TextEncoder().encode(JSON.stringify(mutation.value)).length > 16 * 1024)
       throw Error("record too large");
