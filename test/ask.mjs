@@ -6,20 +6,36 @@ let sent, resolveSent;
 const sentPromise = new Promise(done => { resolveSent = done; });
 const common = {agent_id: AGENT, conversation_id: CONVERSATION};
 const deferredCard = JSON.stringify({interaction_id: "i-7", kind: "choice_request", state: "pending", version: 1, request: {question: "?", options: []}});
-let scenario = "reply", phoneAnswered = false, opened = 0;
+let scenario = "reply", phoneAnswered = false, opened = 0, infos = 0, refreshed = 0;
 const api = await fakeApi({
-  "GET /v1/user/info": () => ({email: "x@example.com", agents: [{agent_id: AGENT, main_conversation_id: CONVERSATION, initial_stream_cursor: "c-10",
-    foreground_run: scenario === "busy" ? {run_id: "r0", state: "running", trigger: "user_message"} : null}]}),
+  "GET /v1/user/info": () => ({email: "x@example.com", agents: [{agent_id: AGENT, main_conversation_id: CONVERSATION, initial_stream_cursor: ++infos > 1 && scenario.startsWith("resync") ? "c-new" : "c-10",
+    foreground_run: scenario === "resync-running" && infos > 1 ? {run_id: "r1", state: "running", trigger: "user_message"} : scenario === "busy" ? {run_id: "r0", state: "running", trigger: "user_message"} : null}]}),
+  "POST /v1/auth/refresh": () => { refreshed++; return {access_token: "fresh", refresh_token: "r-new", access_expires_at: new Date(Date.now() + 86400_000).toISOString()}; },
+  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/messages": r => {
+    assert.equal(r.query.after_message_seq, "41");
+    assert.equal(r.headers["x-rokku-chat-protocol"], "7");
+    return {messages: [{message: {message_id: "recovered", message_seq: 42, role: "assistant", run_id: "r1",
+      content: [{type: "text", payload: {text: "Recovered."}}]}}], next_after_message_seq: null};
+  },
   "POST /v1/agents/{agent_id}/conversations/{conversation_id}/messages": r => { sent = r; resolveSent(); return {...common, message_id: "u1", message_seq: 41, status: "accepted"}; },
   "GET /v1/agents/{agent_id}/conversations/{conversation_id}/messages/{message_id}": r => ({...common, delivery: {message: {message_id: r.params.message_id, message_seq: 44, role: "assistant",
     content: [{id: "c", type: "interaction_ref", payload: {interaction_id: "i-7"}, fallback_text: "Allow Notion to edit pages?"}]}}}),
-  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/interactions/{interaction_id}": r => r.params.interaction_id === "i-phone"
+  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/interactions/{interaction_id}": r => r.params.interaction_id === "i-image" ? {interaction_id: "i-image", kind: "choice_request", state: "pending", request: {display: "image_row", options: []}}
+    : r.params.interaction_id === "i-phone"
     ? {interaction_id: "i-phone", kind: "permission_request", state: phoneAnswered ? "resolved" : "pending", version: 1}
     : {interaction_id: r.params.interaction_id, version: 1, content_cursor: "card-1"},
   "GET /v1/agents/{agent_id}/conversations/{conversation_id}/interactions/{interaction_id}/content": r => ({interaction_id: "i-7", version: 1,
     utf8_offset: r.query.cursor === "card-1" ? 0 : Buffer.byteLength(deferredCard.slice(0, 19)),
     fragment: r.query.cursor === "card-1" ? deferredCard.slice(0, 19) : deferredCard.slice(19), next_cursor: r.query.cursor === "card-1" ? "card-2" : null}),
-  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/stream": r => ({stream: async (frame, end) => {
+  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/stream": r => scenario === "token-401" && opened++ === 0
+    ? {status: 401, body: {code: 2000, data: null, error: {message: "expired"}}} : ({stream: async (frame, end) => {
+    if (scenario.startsWith("resync") && opened++) {
+      assert.equal(r.query.after_cursor, "c-new");
+      frame({kind: "message.created", ...common, delivery: {message: {message_id: "after", message_seq: 43, role: "assistant", run_id: "r1",
+        content: [{type: "text", payload: {text: "After."}}]}}});
+      frame({kind: "run.status_changed", run_id: "r1", state: "completed", trigger: "user_message"});
+      return end();
+    }
     if (scenario === "drop" && opened++) {
       // the reopened stream resumes after the last durable event; the phone answer and the reply follow
       assert.equal(r.query.after_cursor, "c-52", "a reconnect resumes after the last event it saw");
@@ -33,6 +49,33 @@ const api = await fakeApi({
     frame({kind: "message.created", ...common, delivery: {message: {message_id: "old", message_seq: 40, role: "assistant", content: [{type: "text", payload: {text: "OLD"}}]}}});
     frame({kind: "stream.caught_up"});
     await sentPromise;
+    if (scenario.startsWith("resync")) { frame({kind: "resync.required", ...common}); return end(); }
+    if (scenario === "upgrade") { frame({kind: "protocol.upgrade_required", ...common}); return end(); }
+    if (scenario === "isolation") {
+      frame({kind: "run.status_changed", run_id: "r1", state: "running", trigger: "user_message"});
+      frame({kind: "assistant.text_delta", run_id: "other", message_id: "foreign", revision: 1, text_delta: "FOREIGN DELTA"});
+      frame({kind: "assistant.block_ready", run_id: "other", message_id: "foreign", revision: 1,
+        block: {id: "foreign-card", type: "artifact_ref", fallback_text: "FOREIGN CARD"}});
+      frame({kind: "message.created", delivery: {message: {message_id: "foreign", message_seq: 42, role: "assistant", run_id: "other", content: [{type: "text", payload: {text: "FOREIGN MESSAGE"}}]}}});
+      frame({kind: "message.created", delivery: {message: {message_id: "mine", message_seq: 43, role: "assistant", run_id: "r1", content: [{type: "text", payload: {text: "Mine."}}]}}});
+      frame({kind: "run.status_changed", run_id: "r1", state: "completed", trigger: "user_message"});
+      return end();
+    }
+    if (scenario === "cards") {
+      frame({kind: "run.status_changed", run_id: "r1", state: "running", trigger: "user_message"});
+      frame({kind: "assistant.block_ready", run_id: "r1", message_id: "one", revision: 1,
+        block: {id: "card", type: "artifact_ref", fallback_text: "First"}});
+      for (const [message_id, label] of [["one", "First"], ["two", "Second"]])
+        frame({kind: "message.created", delivery: {message: {message_id, message_seq: message_id === "one" ? 42 : 43, role: "assistant", content: [{id: "card", type: "artifact_ref", fallback_text: label}]}}});
+      frame({kind: "run.status_changed", run_id: "r1", state: "completed", trigger: "user_message"});
+      return end();
+    }
+    if (scenario === "image-row") {
+      frame({kind: "run.status_changed", run_id: "r1", state: "running", trigger: "user_message"});
+      frame({kind: "message.created", delivery: {message: {message_id: "image", message_seq: 42, role: "assistant", content: [{id: "card", type: "interaction_ref", fallback_text: "Choose image", payload: {interaction_id: "i-image"}}]}}});
+      frame({kind: "run.status_changed", run_id: "r1", state: "completed", trigger: "user_message"});
+      return end();
+    }
     if (scenario === "phone") {
       frame({kind: "run.status_changed", run_id: "r7", state: "running", trigger: "user_message"});
       frame({kind: "message.created", ...common, delivery: {message: {message_id: "p1", message_seq: 48, role: "assistant",
@@ -152,6 +195,36 @@ assert.equal(quiet.code, 0); assert.match(quiet.stderr, /chose not to reply/);
 const noWait = await api.run(["ask", "--no-wait", "hi"]);
 assert.match(noWait.stdout, /Sent \(message u1\)/);
 assert.equal((await api.run(["ask"], "")).code, 64);
+
+// Exercise each stream regression with its own fake SSE sequence.
+for (const regression of ["resync", "resync-running", "upgrade", "token-401", "isolation", "cards", "image-row"]) {
+  scenario = regression; opened = 0; infos = 0; refreshed = 0;
+  const before = api.requests.length;
+  const value = await api.run(["ask", "regression"]);
+  const streams = api.requests.slice(before).filter(r => r.route.endsWith("/stream"));
+  if (regression === "resync") {
+    assert.equal(value.code, 0, value.stderr); assert.match(value.stdout, /Recovered/);
+    assert.equal(streams.length, 1);
+  } else if (regression === "resync-running") {
+    assert.equal(value.code, 0, value.stderr); assert.match(value.stdout, /Recovered/); assert.match(value.stdout, /After/);
+    assert.equal(streams.length, 2);
+  } else if (regression === "upgrade") {
+    assert.equal(value.code, 5, value.stderr);
+    assert.match(value.stderr, /This chat needs a newer rokku CLI\. Update it/);
+    assert.equal(streams.length, 1);
+  } else if (regression === "token-401") {
+    assert.equal(value.code, 0, value.stderr); assert.ok(refreshed > 0);
+    assert.equal(streams.at(-1).headers.authorization, "Bearer fresh");
+    assert.equal(streams.length, 2);
+  } else if (regression === "isolation") {
+    assert.equal(value.code, 0, value.stderr); assert.equal(value.stdout, "Mine.");
+  } else if (regression === "cards") {
+    assert.equal(value.code, 0, value.stderr); assert.match(value.stdout, /First/); assert.match(value.stdout, /Second/);
+    assert.equal(value.stdout.match(/First/g).length, 1);
+  } else if (regression === "image-row") {
+    assert.equal(value.code, 0, value.stderr); assert.match(value.stdout, /finish this on your phone/);
+  }
+}
 
 api.close();
 console.log("ok — rokku ask streams the reply to its own message and ends with its run");
