@@ -127,6 +127,7 @@ const apiServer = createServer(async (request, response) => {
     return json(response, 200, ok({items: all.slice(from, from + 2), next_cursor: from + 2 < all.length ? String(from + 2) : null}));
   }
   if (url.pathname === versionsPath && request.method === "POST") {
+    state.versionRequests = (state.versionRequests ?? 0) + 1;
     if (input.expected_latest_version !== state.latest)
       return json(response, 409, {code: 3001, data: null, error: {message: "Artifact version conflict"}});
     assert.equal(input.change_note, "test change");
@@ -152,7 +153,7 @@ const apiServer = createServer(async (request, response) => {
   if (url.pathname === `/v1/agents/${AGENT}/widgets` && request.method === "POST") { state.wrote = true; return json(response, 200, ok({})); }
   if (url.pathname === `/v1/agents/${AGENT}/artifacts`)
     return json(response, 200, ok({items: [
-      {artifact_id: BOARD, title: S_TITLE, artifact_type: "html_app", latest_version: state.latest, app_url: `http://127.0.0.1:${gatewayPort}`},
+      {artifact_id: BOARD, title: S_TITLE, artifact_type: "html_app", latest_version: state.latest, agent_requests_declared: !!state.agentRequestsDeclared, app_url: `http://127.0.0.1:${gatewayPort}`},
       {artifact_id: NOTES, title: "Notes PDF", artifact_type: "pdf", latest_version: 1, app_url: null},
     ], next_cursor: null}));
   if (url.pathname === `/v1/agents/${AGENT}/conversations/${CONV}/messages` && request.method === "POST") {
@@ -329,6 +330,20 @@ for (const name of ["manifest.json", "worker.mjs", "index.html"]) writeFileSync(
 await fails(/was not pulled from Team Decisions/, "push", S, fresh, "--note", "test change");
 assert.match(await run("check", S, fresh), /passes the publication checks/, "check needs no base and no note");
 assert.match(await run("push", S, fresh, "--base", "4", "--note", "test change"), /Pushed Team Decisions v5/);
+state.agentRequestsDeclared = true;
+const requestsPull = await exec(["pull", "team", join(fresh, "requests")]);
+assert.match(requestsPull.stderr, /This Creation's page asks Rokku for help \(agent_requests\), so rokku push can't publish it/);
+state.agentRequestsDeclared = false;
+const requestManifest = JSON.parse(readFileSync(join(fresh, "manifest.json"), "utf8"));
+requestManifest.agent_requests = [{name: "help"}];
+writeFileSync(join(fresh, "manifest.json"), JSON.stringify(requestManifest));
+const pushedBefore = state.latest;
+const versionRequestsBefore = state.versionRequests;
+await failsWith(6, /its manifest declares agent_requests, which only Rokku can publish/, "push", S, fresh, "--base", "5", "--note", "test change");
+await failsWith(6, /its manifest declares agent_requests, which only Rokku can publish/, "check", S, fresh);
+assert.equal(state.latest, pushedBefore);
+assert.equal(state.versionRequests, versionRequestsBefore);
+writeFileSync(join(fresh, "manifest.json"), JSON.stringify({...requestManifest, agent_requests: []}));
 // --force replaces the creation's files, drops the ones this version no longer has, keeps the user's own
 assert.match(await run("pull", "team", pulledDir, "--version", "3", "--force"), /v3/);
 assert.equal(existsSync(join(pulledDir, "old.css")), true);

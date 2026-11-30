@@ -1,7 +1,7 @@
 // Creation lifecycle, Home and theme commands send what the routes expect.
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {mkdtempSync, writeFileSync} from "node:fs";
+import {mkdtempSync, readFileSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fakeApi, failure} from "./fake-api.mjs";
@@ -13,13 +13,15 @@ let home = {revision: 7, items: [
   {artifact_id: randomUUID(), title: "Notes", home_size: "s", artifact_version: 1, home_order: "grid-v1-00000001"}]};
 let tokens = {revision: 11, system_version: 2, theme: {kind: "saved", name: "Calm", version: 3}, updated_at: "2026-11-17T08:00:00Z"};
 const themes = [{theme_id: randomUUID(), name: "Calm", created_at: "2026-11-01T00:00:00Z"}, {theme_id: randomUUID(), name: "Bright", created_at: "2026-11-02T00:00:00Z"}];
-let publication = null, homeRefusal = null, linksOff = false, checkErrors = [];
+let publication = null, homeRefusal = null, linksOff = false, checkErrors = [], restoreFailure = null, runtime = null;
 
 const api = await fakeApi({
   "GET /v1/agents/{agent_id}/artifacts": r => ({items: r.query.lifecycle === "trashed" ? [OLD] : [PING], next_cursor: null}),
-  "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/restore-version": r => ({artifact_version: 4, deployment: {deployment_state: "pending"}}),
+  "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/restore-version": () => restoreFailure ?? {artifact_version: 4, deployment: {deployment_state: "pending"}},
   "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/trash": () => ({purge_after: "2026-12-17T00:00:00Z"}),
   "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/restore": () => ({}),
+  "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/runtime": () => runtime,
+  "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/versions/{version}/deployments/{deployment_id}": () => ({deployment_state: "dispatched"}),
   "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/public-publication": () => linksOff
     ? {status: 404, body: {code: 1002, data: null, error: {message: "Not enabled", details: {reason: "feature_disabled"}}}}
     : publication ?? failure(404, 1002, "Artifact not found"),
@@ -47,11 +49,51 @@ const {run, last} = api;
 // creations
 assert.match((await run(["restore-version", "Ping", "1"])).stdout, /v1 is restored as v4; deployment pending/);
 assert.deepEqual(last("POST /v1/agents/{agent_id}/artifacts/{artifact_id}/restore-version").body, {source_version: 1, expected_latest_version: 3});
+const restoreRoute = "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/restore-version";
+restoreFailure = failure(500, 5000, "lost");
+assert.equal((await run(["restore-version", "Ping", "2"])).code, 5);
+const firstRestore = last(restoreRoute);
+const firstAttempts = api.requests.filter(r => r.route === restoreRoute && r.body.source_version === 2);
+assert.equal(firstAttempts.length, 3);
+assert.equal(new Set(firstAttempts.map(r => r.headers["idempotency-key"])).size, 1);
+assert.deepEqual(JSON.parse(readFileSync(api.env.ROKKU_CONFIG, "utf8")).pending_restores[`${PING.artifact_id}:2`].base, 3);
+PING.latest_version = 4;
+restoreFailure = null;
+assert.equal((await run(["restore-version", "Ping", "2"])).code, 0);
+assert.equal(last(restoreRoute).headers["idempotency-key"], firstRestore.headers["idempotency-key"]);
+assert.equal(last(restoreRoute).body.expected_latest_version, firstRestore.body.expected_latest_version);
+assert.equal(JSON.parse(readFileSync(api.env.ROKKU_CONFIG, "utf8")).pending_restores?.[`${PING.artifact_id}:2`], undefined);
+await run(["restore-version", "Ping", "2"]);
+assert.notEqual(last(restoreRoute).headers["idempotency-key"], firstRestore.headers["idempotency-key"]);
+assert.equal(last(restoreRoute).body.expected_latest_version, 4);
+restoreFailure = {status: 503, body: {code: 5000, data: null, error: {message: "switching", details: {retryable: true, reason: "release"}}}};
+const retryable = await run(["restore-version", "Ping", "3"]);
+assert.equal(retryable.code, 5);
+assert.match(retryable.stderr, /The restore is saved; run the same rokku restore-version again later and it deploys that version/);
+assert.ok(JSON.parse(readFileSync(api.env.ROKKU_CONFIG, "utf8")).pending_restores[`${PING.artifact_id}:3`]);
+restoreFailure = failure(409, 3001, "conflict");
+assert.equal((await run(["restore-version", "Ping", "3"])).code, 4);
+assert.equal(JSON.parse(readFileSync(api.env.ROKKU_CONFIG, "utf8")).pending_restores?.[`${PING.artifact_id}:3`], undefined);
+restoreFailure = null;
+PING.latest_version = 3;
 assert.equal((await run(["restore-version", "Ping", "x"])).code, 64);
 assert.match((await run(["trash", "Ping"])).stdout, /in the trash until 2026-12-17/);
 assert.deepEqual(last("POST /v1/agents/{agent_id}/artifacts/{artifact_id}/trash").body, {expected_lifecycle_revision: 4});
 assert.match((await run(["untrash", "Old"])).stdout, /Old is back/);
 assert.equal(last("POST /v1/agents/{agent_id}/artifacts/{artifact_id}/restore").params.artifact_id, OLD.artifact_id);
+OLD.artifact_type = "html_app";
+runtime = {deployment_id: randomUUID(), artifact_version: 1, admission_state: "active"};
+assert.match((await run(["untrash", "Old"])).stdout, /Old is back; deployment dispatched\./);
+runtime = {deployment_id: null, artifact_version: 1, admission_state: "suspended"};
+assert.match((await run(["untrash", "Old"])).stdout, /Old is back, but its app is not running yet\. Ask Rokku to start it: rokku ask "…"/);
+runtime = failure(503, 5000, "unavailable");
+const unchecked = await run(["untrash", "Old"]);
+assert.equal(unchecked.stdout, "Old is back.");
+assert.match(unchecked.stderr, /\(Could not check whether its app is running: .*unavailable\)/);
+OLD.static = true;
+const runtimeCount = api.requests.filter(r => r.route.endsWith("/runtime")).length;
+assert.equal((await run(["untrash", "Old"])).stdout, "Old is back.");
+assert.equal(api.requests.filter(r => r.route.endsWith("/runtime")).length, runtimeCount);
 linksOff = true;
 const off = await run(["link", "Ping", "--on"]);
 assert.equal(off.code, 1); assert.match(off.stderr, /Public links are not turned on/);
