@@ -4,7 +4,7 @@
 
 Use your [Rokku](https://www.rokku.ai) account from the terminal, Claude Code, and Codex.
 
-Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent on your laptop can build and update your Rokku creations (the small apps on your Rokku Home screen), manage Home, themes, automations, connectors and model keys, and hand anything else to your Rokku agent. Everything it does lands in the same account, so you see the result on your phone right away.
+Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent on your laptop can build and update your Rokku Creations (the small apps on your Rokku Home screen), manage Home, themes, automations, connectors and model keys, and hand anything else to your Rokku agent. Everything it does lands in the same account, so you see the result on your phone right away.
 
 - Zero dependencies. Needs Node.js 20.11 or newer.
 - Works as a plain CLI, as a Claude Code skill, as Codex instructions, or as an MCP server.
@@ -15,15 +15,15 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 | Area | Examples |
 | --- | --- |
 | Creations | Create, pull, check and push new versions; see version history; restore an old version; trash and restore; public links; usage |
-| Creation data | Read and write a creation's stored data; wait for or watch changes |
+| Creation data | Read and write a Creation's stored data; wait for or watch changes |
 | Home | Add, remove, reorder and resize cards on your Home screen |
 | Themes | Show, save, apply, switch and undo themes |
 | Automations and tasks | Create, edit, pause and delete scheduled automations; list, read, message and cancel tasks |
-| Connectors and keys | Connect services (OAuth finishes in your browser), remove connections, see and stop the connector events a creation gets, add your own model keys, switch the model Rokku runs on or its mode, see your key's balance |
+| Connectors and keys | Connect services (OAuth finishes in your browser), remove connections, see and stop the connector events a Creation gets, add your own model keys, switch the model Rokku runs on or its mode, see your key's balance |
 | Chat, memory and account | Read, search and delete chat messages; read what Rokku remembers (read-only); see your plan and credits; export your account |
 | Your Rokku agent | `rokku ask` sends a message and streams the reply. Use it for anything without a direct command, including things that run on your phone (calendar, reminders, photos and so on); when your phone needs to confirm, the card shows up there |
 
-When you change a creation from your laptop, your Rokku agent can see it: each version keeps a short note about what changed, and Home changes are recorded too. On your phone you can ask "what did I just change on my computer?"
+When you change a Creation from your laptop, your Rokku agent can see it: each version keeps a short note about what changed, and Home changes are recorded too. On your phone you can ask "what did I just change on my computer?"
 
 ## Install
 
@@ -136,7 +136,7 @@ rokku billing                                            your plan and credits (
 rokku api [GET] </v1/...>                                raw API read; other methods need --write
 ```
 
-`<creation>` is an id or a title. Reads accept part of a title; writes need the exact title, so a renamed creation never gets changes meant for another.
+`<creation>` is an id or a title. Reads accept part of a title; writes need the exact title, so a renamed Creation never gets changes meant for another.
 
 ## What stays with you
 
@@ -153,13 +153,13 @@ On macOS, login tokens live in the login keychain (item "rokku-cli"). Elsewhere,
 
 ## Costs
 
-The CLI itself and your coding agent's own usage don't count toward Rokku. Work that Rokku does for you counts toward your Rokku usage, the same as in the app: replies to `rokku ask` and the tasks it starts, plus deploying and running your creations.
+The CLI itself and your coding agent's own usage don't count toward Rokku. Work that Rokku does for you counts toward your Rokku usage, the same as in the app: replies to `rokku ask` and the tasks it starts, plus deploying and running your Creations.
 
 ## Troubleshooting
 
 - **`rokku: command not found`.** npm's global bin folder isn't on your `PATH`. Run `npm prefix -g` and add its `bin` folder to `PATH`.
 - **Behind a proxy.** The CLI follows `HTTPS_PROXY` / `HTTP_PROXY` on Node 24.14+ and 25.4+. On Node 22.21+ and 24.0–24.13, also set `NODE_USE_ENV_PROXY=1`. Older Node can't use a proxy, and the CLI says so when Rokku is unreachable.
-- **Push says the creation changed.** Someone (or your Rokku agent) published a newer version. Run `rokku pull` again and redo your change on top.
+- **Push says the Creation changed.** Someone (or your Rokku agent) published a newer version. Run `rokku pull` again and redo your change on top.
 
 Exit codes for scripts: 0 ok, 1 error, 2 not yet (`data wait` / `data watch --once`), 3 not logged in, 4 conflict (someone changed it first), 5 Rokku unreachable or busy (retry later), 6 publication checks failed, 64 bad arguments.
 
