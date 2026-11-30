@@ -80,8 +80,8 @@ assert.equal(last("GET /v1/agents/{agent_id}/artifacts/{artifact_id}/usage").que
 // home: listed in slot order, then patched against the Home revision
 const listed = (await run(["home"])).stdout.split("\n");
 assert.match(listed[1], /^Notes/); assert.match(listed[2], /^Ping/);
-assert.match((await run(["home", "size", "Ping", "l"])).stdout, /is now l \(full width\) on your Home/);
-assert.match((await run(["home", "list"])).stdout, /m \(card\)|l \(full width\)/, "sizes use the App's names");
+assert.match((await run(["home", "size", "Ping", "l"])).stdout, /is now l \(wide\) on your Home/);
+assert.match((await run(["home", "list"])).stdout, /m \(card\)|l \(wide\)/, "sizes use the App's names");
 assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body, {expected_revision: 7, home_size: "l"});
 // moving asks Rokku to rank the item (home_position), in one PATCH
 await run(["home", "move", "Ping", "--top"]);
