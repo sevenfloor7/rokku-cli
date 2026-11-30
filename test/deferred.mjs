@@ -45,14 +45,14 @@ assert.equal(api.requests.filter(r => r.route.includes("/messages") && r.route.s
 assert.equal(api.requests.find(r => r.route.endsWith("/{block_id}/content") && r.params.block_id === "art/1")?.params.block_id, "art/1");
 wrongCount = true;
 const incomplete = await api.run(["chat"]);
-assert.equal(incomplete.code, 1); assert.match(incomplete.stderr, /Rokku's response did not arrive complete; try again/);
+assert.equal(incomplete.code, 1); assert.match(incomplete.stderr, /Rokku's response arrived incomplete. Try again./);
 const config = {agent_id: AGENT, conversation_id: CONVERSATION, access_token: "a", access_expires_at: new Date(Date.now() + 86400_000).toISOString(), api: api.env.ROKKU_API};
 assert.deepEqual(await getCard(config, "i-1"), card);
 wrongOffset = true;
-await assert.rejects(getCard(config, "i-1"), /Rokku's response did not arrive complete; try again/);
+await assert.rejects(getCard(config, "i-1"), /Rokku's response arrived incomplete. Try again./);
 wrongOffset = false;
 assert.equal(confirmationResult({kind: "artifact_trash", state: "failed", reason: "artifact_unavailable"}),
-  "Confirmed, but it didn't go through: the creation is no longer available.");
+  "Confirmed, but it didn't go through: the Creation is no longer available.");
 assert.equal(process.exitCode, 1);
 process.exitCode = 0;
 assert.equal(confirmationResult({kind: "artifact_trash", state: "succeeded"}), "Confirmed.");
