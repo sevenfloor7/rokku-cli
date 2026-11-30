@@ -29,6 +29,7 @@ Run `rokku whoami`. If it fails, ask the user to run `rokku login` themselves.
 ## Creations
 
 - **Change one:** `rokku pull <creation> <new dir>`, edit, `rokku check <creation> <dir> --note "…"`, `rokku push <creation> <dir> --note "…"`. The note says in one or two sentences what changed and why; the Rokku agent reads it before it next edits the creation. Push builds on the version the directory was pulled at and is refused if the creation moved on; then pull the latest into a new directory and redo the change on top. A directory that was not pulled needs `--base N`. Never edit `.rokku-pulled.json`.
+  A Creation whose manifest declares agent_requests (its page asks Rokku for help) can't be pushed; ask Rokku to change it instead.
 - **Make one:** a directory with `manifest.json`, then `rokku check --new <dir>` and `rokku create <dir> --title "…" --note "…"`. Run `create` once per app.
   - A static page: `{"schema_version": 2, "mime_type": "application/vnd.rokku.static-app+tar", "entrypoint": "index.html", "assets": ["index.html"], "agent_instructions": "AGENT.md"}`. It has no Worker, no data and no Home card.
   - A dynamic app: `{"schema_version": 2, "entrypoint": "worker.mjs", "modules": ["worker.mjs"], "assets": ["index.html"], "agent_instructions": "AGENT.md"}`, plus `data_collections` (`[{"name": "<collection>", "indexes": [], "schema_revision": 1}]`) and `requested_capabilities` (`["data.read", "data.write"]`) when it stores data.
