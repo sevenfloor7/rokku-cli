@@ -5,16 +5,20 @@ import {AGENT, CONVERSATION, fakeApi} from "./fake-api.mjs";
 let sent, resolveSent;
 const sentPromise = new Promise(done => { resolveSent = done; });
 const common = {agent_id: AGENT, conversation_id: CONVERSATION};
+const deferredCard = JSON.stringify({interaction_id: "i-7", kind: "choice_request", state: "pending", version: 1, request: {question: "?", options: []}});
 let scenario = "reply", phoneAnswered = false, opened = 0;
 const api = await fakeApi({
   "GET /v1/user/info": () => ({email: "x@example.com", agents: [{agent_id: AGENT, main_conversation_id: CONVERSATION, initial_stream_cursor: "c-10",
     foreground_run: scenario === "busy" ? {run_id: "r0", state: "running", trigger: "user_message"} : null}]}),
   "POST /v1/agents/{agent_id}/conversations/{conversation_id}/messages": r => { sent = r; resolveSent(); return {...common, message_id: "u1", message_seq: 41, status: "accepted"}; },
-  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/messages/{message_id}": r => ({message_id: r.params.message_id, message_seq: 44, role: "assistant",
-    content: [{id: "c", type: "interaction_ref", payload: {interaction_id: "i-7"}, fallback_text: "Allow Notion to edit pages?"}]}),
+  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/messages/{message_id}": r => ({...common, delivery: {message: {message_id: r.params.message_id, message_seq: 44, role: "assistant",
+    content: [{id: "c", type: "interaction_ref", payload: {interaction_id: "i-7"}, fallback_text: "Allow Notion to edit pages?"}]}}}),
   "GET /v1/agents/{agent_id}/conversations/{conversation_id}/interactions/{interaction_id}": r => r.params.interaction_id === "i-phone"
     ? {interaction_id: "i-phone", kind: "permission_request", state: phoneAnswered ? "resolved" : "pending", version: 1}
-    : {interaction_id: r.params.interaction_id, kind: "choice_request", state: "pending", version: 1, request: {question: "?", options: []}},
+    : {interaction_id: r.params.interaction_id, version: 1, content_cursor: "card-1"},
+  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/interactions/{interaction_id}/content": r => ({interaction_id: "i-7", version: 1,
+    utf8_offset: r.query.cursor === "card-1" ? 0 : Buffer.byteLength(deferredCard.slice(0, 19)),
+    fragment: r.query.cursor === "card-1" ? deferredCard.slice(0, 19) : deferredCard.slice(19), next_cursor: r.query.cursor === "card-1" ? "card-2" : null}),
   "GET /v1/agents/{agent_id}/conversations/{conversation_id}/stream": r => ({stream: async (frame, end) => {
     if (scenario === "drop" && opened++) {
       // the reopened stream resumes after the last durable event; the phone answer and the reply follow
@@ -111,6 +115,7 @@ assert.equal(result.stdout.match(/Hello there\./g).length, 1, "streamed text is 
 assert.match(result.stdout, /Made it\.\n\[Creation: Budget\]/);
 assert.match(result.stdout, /Thanks, done\.$/, "the reply after a card is waited for");
 assert.match(result.stdout, /\[Allow Notion to edit pages\?: the user answers with `rokku answer i-7` in a terminal/, "a reference delivery is fetched; cards say how to answer");
+assert.ok(!result.stdout.includes("undefined"), "deferred cards show their actual state");
 const refused = await api.run(["answer", "i-7"]);
 assert.equal(refused.code, 64); assert.match(refused.stderr, /answered by you, in a terminal/);
 
