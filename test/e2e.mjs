@@ -371,6 +371,11 @@ assert.equal(state.busyHits, 1, "non-idempotent call is not retried");
 await failsWith(64, /Usage: rokku call/, "call", S, "POST");
 assert.match(await run("say", "--fix", "this", "please"), /Sent to your Rokku agent/);
 assert.equal(state.messages.at(-1), "--fix this please");
+// a refresh token the server no longer accepts: the user is told to log in again
+const liveRefresh = state.refresh;
+state.refresh = "revoked-elsewhere"; state.rejectAccessOnce = true;
+await failsWith(3, /Your Rokku login has expired\. Run: rokku login/, "creations");
+state.refresh = liveRefresh;
 assert.match(await run("logout"), /revoked/);
 assert.ok(state.loggedOut);
 await failsWith(3, /Not logged in/, "creations");
