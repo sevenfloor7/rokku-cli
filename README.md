@@ -112,7 +112,8 @@ rokku chat search <text> | delete <message id>...        search your chat; delet
 rokku creations [--trashed] [--raw]
 rokku create <dir> --note "…" [--title T]                publish local source as a new creation
 rokku pull <creation> <dir> [--version N] [--force]
-rokku check <creation> <dir> | --new <dir>               run the publication checks, publish nothing
+rokku card-guide [<dir>]                                 write what the Rokku agent reads before it makes a Home card
+rokku check <creation> <dir> | --new <dir> [--records <file>] [--no-render]   run the publication checks and render, publish nothing
 rokku push <creation> <dir> --note "…" [--base N]        publish the next version
 rokku versions <creation>
 rokku trash <creation>  |  untrash <creation>
@@ -124,7 +125,7 @@ rokku data list|get|put|patch|delete|import|wait|watch <creation> <collection> �
 rokku call <creation> <METHOD> <path> [--json '{…}']     raw request to the creation's backend
 
 rokku home [list | add | size | move | version | remove]
-rokku theme [show | list | save | apply | undo | reset | delete]
+rokku theme [show [--tokens] | list | save | apply | undo | reset | delete]
 rokku automation [list | show | create | edit | on | off | delete | fires]
 rokku task [list | show | message | cancel | retry]
 rokku connector [list | catalog | connect | remove | allow | events | stop-event]

@@ -22,7 +22,7 @@ const TEMPLATES = Object.keys(ROUTES).map(key => {
 export const ok = data => ({code: 0, data, error: null, request_id: randomUUID()});
 export const failure = (status, code, message) => ({status, body: {code, data: null, error: {message}}});
 
-// handlers: {"METHOD /path/{param}": request => data | {status, body} | {raw: Buffer} | {stream(frame, end)} for SSE}
+// handlers: {"METHOD /path/{param}": request => data | {status, body} | {raw: Buffer} | {disconnect: true} | {stream(frame, end)} for SSE}
 export async function fakeApi(handlers) {
   const requests = [];
   const server = createServer(async (request, response) => {
@@ -39,13 +39,14 @@ export async function fakeApi(handlers) {
     const handler = handlers[entry.route];
     if (!handler) return send(404, {code: 1002, data: null, error: {message: `no fake for ${entry.route}`}});
     const result = await handler(entry);
+    if (result?.disconnect) return response.destroy();
     if (result && typeof result === "object" && "status" in result && "body" in result) return send(result.status, result.body);
     if (result && typeof result === "object" && typeof result.stream === "function") {
       response.writeHead(200, {"Content-Type": "text/event-stream"});
       const frame = event => response.write(`event: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`);
       return result.stream(frame, () => response.end());
     }
-    if (result && typeof result === "object" && Buffer.isBuffer(result.raw)) { response.writeHead(200, {"Content-Type": "application/x-tar"}); return response.end(result.raw); }
+    if (result && typeof result === "object" && Buffer.isBuffer(result.raw)) { response.writeHead(200, {"Content-Type": result.contentType ?? "application/x-tar"}); return response.end(result.raw); }
     send(200, ok(result ?? null));
   });
   const port = await new Promise(done => server.listen(0, "127.0.0.1", () => done(server.address().port)));

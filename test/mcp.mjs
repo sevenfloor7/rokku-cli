@@ -1,10 +1,17 @@
 // rokku mcp speaks MCP over stdio: lists a tool per command and runs them; secrets never come from the model.
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {mkdtempSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
 import {spawn} from "node:child_process";
-import {resolve} from "node:path";
+import {join, resolve} from "node:path";
 import {fakeApi} from "./fake-api.mjs";
 
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const api = await fakeApi({
+  "POST /v1/agents/{agent_id}/artifacts:check": () => ({errors: [], warnings: [], render: {render_id: "one", status: "pending"}}),
+  "GET /v1/agents/{agent_id}/artifact-check-renders/{render_id}": () => ({status: "rendered", shots: [{surface: "home_small", sha256: createHash("sha256").update(png).digest("hex")}], notes: []}),
+  "GET /v1/agents/{agent_id}/artifact-check-renders/{render_id}/shots/{surface}": () => ({raw: png, contentType: "image/png"}),
   "GET /v1/agents/{agent_id}/artifacts": () => ({items: [{artifact_id: "a1", title: "Ping", latest_version: 2, app_url: null}], next_cursor: null}),
   "GET /v1/agents/{agent_id}/secrets": () => ({items: []}),
   "DELETE /v1/agents/{agent_id}/secrets/{name}": () => null,
@@ -32,6 +39,20 @@ server.stdin.write(JSON.stringify({jsonrpc: "2.0", method: "notifications/initia
 const {tools} = (await call("tools/list")).result;
 assert.ok(tools.some(tool => tool.name === "rokku_ask") && tools.some(tool => tool.name === "rokku_trash"));
 assert.ok(!tools.some(tool => /login|api|mcp/.test(tool.name)), "login, raw api and mcp are not tools");
+assert.equal(tools.find(t => t.name === "rokku_card_guide")?.description, "Write what the Rokku agent reads before it makes a Home card into <dir>/.rokku/card-guide/: how a card should look, the card contract, every component with its props, and the user's current theme. Read the files before writing Card.tsx. Args: <dir>.");
+assert.equal(tools.find(t => t.name === "rokku_check").description, "Run the publication checks on local source without publishing, and render it with the user's theme (page first screen and full length, small and large Home card, only the parts the Creation has); the renders come back as images. Args: <creation> <dir> --note <what changed>, or --new <dir> [--title T] before create; [--records <file>] example records, [--no-render].");
+assert.equal(tools.find(t => t.name === "rokku_theme").description, "Themes. Args: [show [--tokens] | list | save <name> | apply <saved theme, or dot for the default> | undo | reset | delete <theme>]. show --tokens prints the current theme's tokens and values. To change colors, fonts or decoration, ask Rokku (rokku ask).");
+const draft = mkdtempSync(join(tmpdir(), "rokku-mcp-render-"));
+writeFileSync(join(draft, "manifest.json"), JSON.stringify({assets: ["index.html"]}));
+writeFileSync(join(draft, "index.html"), "<p>hello</p>");
+const checked = (await call("tools/call", {name: "rokku_check", arguments: {args: ["--new", draft]}})).result;
+assert.equal(checked.isError, false);
+assert.equal(checked.content[0].type, "text");
+assert.match(checked.content[0].text, /Rendered with the user's current theme/);
+assert.deepEqual(checked.content.slice(1), [{type: "image", data: png.toString("base64"), mimeType: "image/png"}]);
+const skipped = (await call("tools/call", {name: "rokku_check", arguments: {args: ["--new", draft, "--no-render"]}})).result;
+assert.equal(skipped.isError, false);
+assert.equal(skipped.content.length, 1, "old PNGs are not returned for a check that skips rendering");
 const listed = (await call("tools/call", {name: "rokku_creations", arguments: {args: []}})).result;
 assert.equal(listed.isError, false); assert.match(listed.content[0].text, /Ping/);
 const secret = (await call("tools/call", {name: "rokku_secret", arguments: {args: ["set", "X_KEY", "--host", "a.example", "--sandbox"], stdin: "sk-from-model"}})).result;
