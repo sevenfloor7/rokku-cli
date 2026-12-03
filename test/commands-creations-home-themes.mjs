@@ -80,8 +80,8 @@ assert.equal(last("GET /v1/agents/{agent_id}/artifacts/{artifact_id}/usage").que
 // home: listed in slot order, then patched against the Home revision
 const listed = (await run(["home"])).stdout.split("\n");
 assert.match(listed[1], /^Notes/); assert.match(listed[2], /^Ping/);
-assert.match((await run(["home", "size", "Ping", "l"])).stdout, /is now l \(full width\) on your Home/);
-assert.match((await run(["home", "list"])).stdout, /m \(card\)|l \(full width\)/, "sizes use the App's names");
+assert.match((await run(["home", "size", "Ping", "l"])).stdout, /is now l \(wide\) on your Home/);
+assert.match((await run(["home", "list"])).stdout, /m \(card\)|l \(wide\)/, "sizes use the App's names");
 assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body, {expected_revision: 7, home_size: "l"});
 // moving asks Rokku to rank the item (home_position), in one PATCH
 await run(["home", "move", "Ping", "--top"]);
@@ -170,6 +170,20 @@ assert.deepEqual(Object.keys(last("POST /v1/agents/{agent_id}/artifacts:check").
 checkErrors = [{path: "index.html", message: "needs the theme contract"}];
 const failed = await run(["check", "--new", draft]);
 assert.equal(failed.code, 6); assert.match(failed.stderr, /needs the theme contract/);
+
+// A source over 32 MiB is refused before anything is sent: Rokku would cut the upload off mid-way,
+// which fetch reports as a dropped connection.
+const large = mkdtempSync(join(tmpdir(), "rokku-large-"));
+writeFileSync(join(large, "manifest.json"), JSON.stringify({schema_version: 2, mime_type: "application/vnd.rokku.static-app+tar", entrypoint: "index.html", assets: ["index.html", "photo.jpg"]}));
+writeFileSync(join(large, "index.html"), "<p>big</p>");
+writeFileSync(join(large, "photo.jpg"), Buffer.alloc(33 * 1024 * 1024, 7));
+const sent = api.requests.length;
+for (const args of [["check", "--new", large], ["create", large, "--note", "A big page"], ["push", "Ping", large, "--note", "Bigger", "--base", "3"]]) {
+  const refused = await run(args);
+  assert.equal(refused.code, 6, args.join(" "));
+  assert.match(refused.stderr, /This request is too large \([\d,]+ bytes; at most 45,787,820\)\. A Creation's source is sent base64-encoded in one request, so it can be at most 32 MiB\..*Nothing was sent\./);
+}
+assert.equal(api.requests.filter((r, i) => i >= sent && r.route.startsWith("POST ") && r.route.includes("/artifacts")).length, 0, "nothing is uploaded");
 
 api.close();
 console.log("ok — creation lifecycle, Home and theme commands");
