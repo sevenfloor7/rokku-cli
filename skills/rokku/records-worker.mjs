@@ -1,5 +1,5 @@
 // Platform module: copy it unchanged into a creation that stores data. Copied from rokku-backend
-// backend/rokku/runtimes/deepagents/artifact_runtime_records_worker.mjs (test f03028502); refresh it
+// backend/rokku/runtimes/deepagents/artifact_runtime_records_worker.mjs (test 1cca70673); refresh it
 // when the platform block changes. The CLI's tests run against this copy.
 /** Platform records block (version 1): DATA create/edit/delete, cursor pages and
  * receipts for declared collections. Pair with RokkuDataClient.bindRecords.
@@ -48,8 +48,9 @@ export function recordsWorker({collections, routes} = {}) {
           const input = await request.json();
           const result = request.method === "DELETE" ? await data.deleteResult(collection, input) :
             await data.putResult(collection, input);
+          // A rejected write also says why (reason, limitBytes, inputBytes) so its caller can fix it.
           return result.kind === "committed" ? Response.json(result.receipt) :
-            Response.json({kind:result.kind}, {status:result.kind === "reauthorize" ? 401 :
+            Response.json(result, {status:result.kind === "reauthorize" ? 401 :
               result.kind === "budget_denied" ? 429 : result.kind === "rejected" ? 422 : 409});
         }
         return new Response(null, {status:405});

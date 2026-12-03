@@ -54,6 +54,10 @@ const gateway = createServer(async (request, response) => {
     await DATA.putResult("decisions", {mutationId: randomUUID(), recordId, expectedRevision: current.revision,
       value: {...current.value, phone: "edited"}, sortKey: current.sort_key});
   }
+  state.posts = (state.posts ?? 0) + (request.method === "POST" ? 1 : 0);
+  // The Gateway refuses a request body over 128 KiB on every route, before the Creation sees it.
+  if (raw.length > 131072) return json(response, 413, {code: 1001, data: null, error: {message:
+    `Request body is ${raw.length} bytes and the limit is 131072 bytes. Send less in one request.`, details: {reason: "input_too_large", limit_bytes: 131072}}});
   if (new URL(request.url, origin).pathname === "/api/busy") { state.busyHits = (state.busyHits ?? 0) + 1; return json(response, 503, {kind: "busy"}); }
   const env = {ASSETS: {fetch: async () => new Response("<html>app</html>", {headers: {"Content-Type": "text/html"}})}};
   const result = await worker.fetch(forwarded, env, {props: {DATA}});
@@ -384,6 +388,18 @@ state.busyHits = 0;
 assert.equal((await exec(["call", S, "POST", "/api/busy", "--json", "{}"]).catch(error => error)).code, 1);
 assert.equal(state.busyHits, 1, "non-idempotent call is not retried");
 await failsWith(64, /Usage: rokku call/, "call", S, "POST");
+// a write over DATA's limit (422 rejected) or a body over the Gateway's (413) is refused once, with the reason
+const big = join(mkdtempSync(join(tmpdir(), "rokku-big-")), "big.json");
+writeFileSync(big, JSON.stringify({text: "x".repeat(70_000)}));
+state.posts = 0;
+await failsWith(1, /put decisions\/big: DATA write refused: the input is 70011 bytes and the limit is 65536 bytes\. Split it across records or store less\./,
+  "data", "put", S, "decisions", "big", "--file", big);
+assert.equal(state.posts, 1, "a rejected write is not sent again");
+writeFileSync(big, JSON.stringify({text: "x".repeat(140_000)}));
+state.posts = 0;
+await failsWith(1, /put decisions\/big: Request body is \d+ bytes and the limit is 131072 bytes\. Send less in one request\./,
+  "data", "put", S, "decisions", "big", "--file", big);
+assert.equal(state.posts, 1, "a body over the limit is not sent again");
 assert.match(await run("say", "--fix", "this", "please"), /Sent to your Rokku agent/);
 assert.equal(state.messages.at(-1), "--fix this please");
 // a refresh token the server no longer accepts: the user is told to log in again
