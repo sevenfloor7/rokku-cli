@@ -14,7 +14,7 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 
 | Area | Examples |
 | --- | --- |
-| Creations | Create, pull, check and push new versions; see version history; trash and restore; public links; usage |
+| Creations | Create, pull, check and push new versions; see version history and bring an old version back as a new one; trash and restore; public links; usage |
 | Creation data | Read and write a creation's stored data; wait for or watch changes |
 | Home | Add, remove, reorder and resize cards on your Home screen |
 | Themes | Show, save, apply, switch and undo themes |
