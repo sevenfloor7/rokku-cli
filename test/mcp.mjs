@@ -30,7 +30,7 @@ const init = await call("initialize", {protocolVersion: "2025-06-18", capabiliti
 assert.equal(init.result.serverInfo.name, "rokku");
 server.stdin.write(JSON.stringify({jsonrpc: "2.0", method: "notifications/initialized"}) + "\n");
 const {tools} = (await call("tools/list")).result;
-assert.ok(tools.some(tool => tool.name === "rokku_ask") && tools.some(tool => tool.name === "rokku_restore_version"));
+assert.ok(tools.some(tool => tool.name === "rokku_ask") && tools.some(tool => tool.name === "rokku_trash"));
 assert.ok(!tools.some(tool => /login|api|mcp/.test(tool.name)), "login, raw api and mcp are not tools");
 const listed = (await call("tools/call", {name: "rokku_creations", arguments: {args: []}})).result;
 assert.equal(listed.isError, false); assert.match(listed.content[0].text, /Ping/);
