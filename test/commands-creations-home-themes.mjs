@@ -17,22 +17,52 @@ let tokens = {revision: 11, system_version: 2, theme: {kind: "saved", name: "Cal
 const themes = [{theme_id: randomUUID(), name: "Calm", created_at: "2026-11-01T00:00:00Z"}, {theme_id: randomUUID(), name: "Bright", created_at: "2026-11-02T00:00:00Z"}];
 let publication = null, homeRefusal = null, linksOff = false, checkErrors = [], runtime = null;
 
-const facts = {revision: 11, generation_bundle_digest: "bundle", text: "# Theme\nUse these tokens.\n"};
+const facts = {revision: 11, system_version: 2, value_kinds_version: "vk-1", generation_bundle_digest: "bundle", text: "# Theme\nUse these tokens.\n"};
 let guide = {generation_bundle_digest: "bundle", files: [
   {path: "RN/Components.d.ts", text: "declare namespace Rokku {}"},
   {path: "extra.md", text: "More guidance"},
   {path: "CardDesign.md", text: "Design a card"},
   {path: "RN/GenerationGuide.md", text: "Card contract"},
-]}, factsResult = facts, checkRender, renderViews = [], shotFailure = false;
+]};
+let artifactGuide = {files: [{path: "guide/start.md", text: "Start"}, {path: "example/index.html", text: "Example"}, {path: "platform/records-worker.mjs", text: "Worker"}]};
+let factsResult = facts, checkRender, renderViews = [], shotFailure = false, themeConflict = false;
+const themeResult = {revision: 12, system_version: 2, value_kinds_version: "vk-1",
+  readability_adjustments: [{key: "semantic/color/text", from: "#eee", to: "#111"}],
+  readability_warnings: [{appearance: "light", foreground: "text", background: "surface", foreground_value: "#eee", background_value: "#fff"}],
+  unchanged_keys: ["semantic/color/accent"], normalized: null};
+const themeAssets = [{label: "mark", kind: "drawing", width: 8, height: 9, used_by: ["semantic/image/logo"], id: "asset-1"}];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const shot = {surface: "page_first", width: 1, height: 1, sha256: createHash("sha256").update(png).digest("hex")};
 const CHECK_NEW = "POST /v1/agents/{agent_id}/artifacts:check";
 const CHECK_EXISTING = "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/versions:check";
 const RENDER = "GET /v1/agents/{agent_id}/artifact-check-renders/{render_id}";
 const SHOT = "GET /v1/agents/{agent_id}/artifact-check-renders/{render_id}/shots/{surface}";
+let uploaded = Buffer.alloc(0);
+const upload = createServer(async (request, response) => {
+  const parts = [];
+  for await (const part of request) parts.push(part);
+  uploaded = Buffer.concat(parts);
+  response.writeHead(200).end();
+});
+await new Promise(done => upload.listen(0, "127.0.0.1", done));
+const attachmentId = randomUUID();
 const api = await fakeApi({
   "GET /v1/home-card-guide": () => guide,
+  "GET /v1/artifact-guide": () => artifactGuide,
   "GET /v1/design-tokens/current/facts": () => factsResult,
+  "POST /v1/design-tokens/current/apply": () => themeConflict
+    ? {status: themeConflict === "body" ? 200 : 409, body: {code: 3001, data: null, error: {message: "Conflict", details: {reason: "version_conflict", revision: 13, system_version: 2, value_kinds_version: "vk2"}}}}
+    : themeResult,
+  "POST /v1/design-tokens/current/generate": () => themeResult,
+  "GET /v1/theme-assets": () => themeAssets,
+  "POST /v1/theme-assets": () => themeAssets[0],
+  "DELETE /v1/theme-assets/{asset_id}": () => null,
+  "POST /v1/agents/{agent_id}/attachments": r => ({attachment: {attachment_id: attachmentId, state: "uploading"}, upload_session: {
+    state: "available", grants: [{part_number: 1, offset_bytes: 0, size_bytes: r.body.size_bytes, method: "PUT",
+      url: `http://127.0.0.1:${upload.address().port}/part`, headers: [{name: "content-length", value: `${r.body.size_bytes}`}]}], next_cursor: null}}),
+  "POST /v1/agents/{agent_id}/attachments/{attachment_id}/upload-session": () => ({attachment_id: attachmentId, upload_session: {state: "empty"}}),
+  "POST /v1/agents/{agent_id}/attachments/{attachment_id}/complete": () => ({attachment_id: attachmentId, accepted: true}),
+  "GET /v1/agents/{agent_id}/attachments/{attachment_id}": () => ({attachment_id: attachmentId, state: "ready"}),
   [CHECK_EXISTING]: () => ({errors: checkErrors, warnings: [], render: checkRender}),
   [RENDER]: () => renderViews.length > 1 ? renderViews.shift() : renderViews[0],
   [SHOT]: () => shotFailure === "network" ? {disconnect: true} : shotFailure ? failure(500, 5000, "download failed") : {raw: png, contentType: "image/png"},
@@ -155,7 +185,7 @@ assert.equal((await run(["home", "list", "--bogus"])).code, 64);
 const trailing = await run(["creations", "--bogus"]);
 assert.equal(trailing.code, 64); assert.match(trailing.stderr, /has no --bogus/, "a trailing unknown flag is unknown, not missing a value");
 
-// themes: no per-colour edits; apply/undo carry the current revisions
+// themes: apply/undo carry the current revisions
 assert.match((await run(["theme"])).stdout, /"Calm"/);
 assert.match((await run(["theme", "list"])).stdout, /Bright/);
 await run(["theme", "save", "Mine"]);
@@ -175,7 +205,50 @@ assert.equal(missing.code, 1); assert.match(missing.stderr, /No theme is called 
 assert.equal((await run(["theme", "delete", "Calm"])).code, 64);
 await run(["theme", "delete", "Calm", "--yes"]);
 assert.equal(last("DELETE /v1/design-token-themes/{theme_id}").params.theme_id, themes[0].theme_id);
-assert.equal((await run(["theme", "set", "color.primary", "#f00"])).code, 64, "no per-colour edits");
+const set = await run(["theme", "set", "semantic/color/accent=#FF6600", 'references/x={"kind":"image","image":"asset-1"}', "--reset", "semantic/color/old"]);
+assert.equal(set.code, 0, set.stderr);
+assert.deepEqual(last("POST /v1/design-tokens/current/apply").body, {expected_revision: 11, expected_system_version: 2,
+  expected_value_kinds_version: "vk-1", changes: [{key: "semantic/color/accent", value: "#FF6600"},
+    {key: "references/x", value: {kind: "image", image: "asset-1"}}], reset_keys: ["semantic/color/old"]});
+assert.match(set.stdout, /Theme updated \(revision 12\)/);
+assert.match(set.stdout, /Adjusted for readability: .*semantic\/color\/text/);
+assert.match(set.stdout, /Still hard to read: .*light/);
+assert.match(set.stdout, /Already set, unchanged: semantic\/color\/accent/);
+assert.deepEqual(JSON.parse((await run(["theme", "set", "semantic/color/accent=#FF6600", "--raw"])).stdout), themeResult);
+const fileDir = mkdtempSync(join(tmpdir(), "rokku-theme-"));
+const changesFile = join(fileDir, "changes.json");
+writeFileSync(changesFile, JSON.stringify({changes: [{key: "semantic/color/accent", value: "#123456"}], reset_keys: ["semantic/color/old"]}));
+assert.equal((await run(["theme", "set", "--file", changesFile])).code, 0);
+assert.deepEqual(last("POST /v1/design-tokens/current/apply").body.changes, [{key: "semantic/color/accent", value: "#123456"}]);
+assert.equal((await run(["theme", "set", "--file", "-"], '{"semantic/color/accent":"#abcdef"}')).code, 0);
+assert.deepEqual(last("POST /v1/design-tokens/current/apply").body.changes, [{key: "semantic/color/accent", value: "#abcdef"}]);
+assert.equal((await run(["theme", "set"])).code, 64);
+assert.equal((await run(["theme", "generate", "--accent", "#AABBCC", "--neutral", "warm", "--tinted-background", "--contrast", "high"])).code, 0);
+assert.deepEqual(last("POST /v1/design-tokens/current/generate").body, {expected_revision: 11, expected_system_version: 2,
+  accent: "#AABBCC", neutral: "warm", tinted_background: true, contrast: "high"});
+themeConflict = true;
+const conflict = await run(["theme", "set", "semantic/color/accent=#abc"]);
+assert.equal(conflict.code, 4);
+assert.equal(conflict.stderr, "rokku: The theme changed since you read it (now revision 13). Read it again with rokku theme show --tokens, then retry.");
+themeConflict = "body";
+assert.equal((await run(["theme", "set", "semantic/color/accent=#abc"])).code, 4);
+themeConflict = false;
+assert.match((await run(["theme", "image", "list"])).stdout, /mark.*drawing.*8.*9.*semantic\/image\/logo.*asset-1/);
+const svg = join(fileDir, "mark.svg"), photo = join(fileDir, "photo.png");
+writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="9"></svg>');
+writeFileSync(photo, png);
+assert.equal((await run(["theme", "image", "add", svg])).code, 0);
+assert.deepEqual(last("POST /v1/theme-assets").body, {label: "mark", svg: readFileSync(svg, "utf8")});
+assert.equal((await run(["theme", "image", "add", photo, "--label", "portrait"])).code, 0);
+assert.equal(last("POST /v1/agents/{agent_id}/attachments").body.size_bytes, png.length);
+assert.deepEqual(uploaded, png);
+assert.equal(last("POST /v1/agents/{agent_id}/attachments/{attachment_id}/complete").body.size_bytes, png.length);
+assert.deepEqual(last("POST /v1/theme-assets").body, {label: "portrait", attachment_id: attachmentId});
+assert.equal((await run(["theme", "image", "add", changesFile])).code, 64);
+assert.equal((await run(["theme", "image", "remove", "asset-1"])).code, 64);
+assert.equal(last("DELETE /v1/theme-assets/{asset_id}"), undefined);
+assert.equal((await run(["theme", "image", "remove", "asset-1", "--yes"])).code, 0);
+assert.equal(last("DELETE /v1/theme-assets/{asset_id}").params.asset_id, "asset-1");
 tokens = {...tokens, theme: {kind: "system", is_modified: true}};
 assert.match((await run(["theme"])).stdout, /a theme your Rokku agent made, not saved yet/, "an agent-made theme is not called the default");
 tokens = {...tokens, theme: {kind: "builtin", id: "dot", name: "dot", is_modified: true}};
@@ -213,6 +286,19 @@ const absentGuide = join(guideDir, "absent");
 assert.equal((await run(["card-guide", absentGuide])).code, 5);
 assert.ok(!existsSync(absentGuide));
 guide = goodGuide;
+const creationGuideRoot = join(guideDir, ".rokku/guide");
+mkdirSync(creationGuideRoot, {recursive: true});
+writeFileSync(join(creationGuideRoot, "stale.md"), "old");
+const written = await run(["guide", guideDir]);
+assert.equal(written.code, 0, written.stderr);
+for (const file of artifactGuide.files) assert.equal(readFileSync(join(creationGuideRoot, file.path), "utf8"), file.text);
+assert.ok(!existsSync(join(creationGuideRoot, "stale.md")));
+assert.match(written.stdout, /Wrote the Creation guide/);
+const goodArtifactGuide = artifactGuide;
+artifactGuide = {files: [{path: "../escape.md", text: "outside"}]};
+assert.equal((await run(["guide", guideDir])).code, 1);
+assert.ok(!existsSync(join(guideDir, ".rokku/escape.md")));
+artifactGuide = goodArtifactGuide;
 factsResult = failure(500, 5000, "no facts");
 assert.equal((await run(["card-guide", absentGuide])).code, 5);
 assert.ok(!existsSync(absentGuide));
@@ -382,5 +468,6 @@ for (const args of [["check", "--new", large], ["create", large, "--note", "A bi
 assert.equal(api.requests.filter((r, i) => i >= sent && r.route.startsWith("POST ") && r.route.includes("/artifacts")).length, 0, "nothing is uploaded");
 
 gateway.closeAllConnections(); gateway.close();
+upload.closeAllConnections(); upload.close();
 api.close();
 console.log("ok — creation lifecycle, Home and theme commands");
