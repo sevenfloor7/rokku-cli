@@ -55,6 +55,7 @@ const gateway = createServer(async (request, response) => {
       value: {...current.value, phone: "edited"}, sortKey: current.sort_key});
   }
   state.posts = (state.posts ?? 0) + (request.method === "POST" ? 1 : 0);
+  if (request.method === "POST") state.lastPostBody = raw.toString();
   // The Gateway refuses a request body over 128 KiB on every route, before the Creation sees it.
   if (raw.length > 131072) return json(response, 413, {code: 1001, data: null, error: {message:
     `Request body is ${raw.length} bytes and the limit is 131072 bytes. Send less in one request.`, details: {reason: "input_too_large", limit_bytes: 131072}}});
@@ -154,7 +155,7 @@ const apiServer = createServer(async (request, response) => {
       sha256: createHash("sha256").update(tar).digest("hex"), content_url: `http://127.0.0.1:${apiPort}${url.pathname}/content?grant=g`}));
   }
   if (url.pathname === `/v1/agents/${AGENT}/memory`) return json(response, 200, ok({user_md: "", memory_md: ""}));
-  if (url.pathname === `/v1/agents/${AGENT}/widgets` && request.method === "POST") { state.wrote = true; return json(response, 200, ok({})); }
+  if (url.pathname === `/v1/agents/${AGENT}/widgets` && request.method === "POST") { state.wrote = input; return json(response, 200, ok({})); }
   if (url.pathname === `/v1/agents/${AGENT}/artifacts`)
     return json(response, 200, ok({items: [
       {artifact_id: BOARD, title: S_TITLE, artifact_type: "html_app", latest_version: state.latest, agent_requests_declared: !!state.agentRequestsDeclared, app_url: `http://127.0.0.1:${gatewayPort}`},
@@ -374,6 +375,8 @@ assert.match((await run("versions", "team")).split("\n")[1], /^v5 .*on Home/);
 await fails(/only reads unless you pass --write/, "api", "POST", "/v1/agents/{agent}/widgets");
 await run("api", "POST", "/v1/agents/{agent}/widgets", "--write", "--json", "{}");
 assert.ok(state.wrote);
+assert.deepEqual(JSON.parse((await exec(["api", "POST", "/v1/agents/{agent}/widgets", "--write", "--file", "-"], "[]")).stdout), {});
+assert.deepEqual(state.wrote, []);
 assert.equal((await runJson("api", "/v1/user/info")).email, "x@example.com", "GET is the default method");
 for (const path of ["/v1/agents/{agent}/conversations/c/interactions/i/responses", "/v1/agents/{agent}/third-party-connections/x/items", "/v1/agents/{agent}/settings"])
   await failsWith(64, /your own decision/, "api", "POST", path, "--write", "--json", "{}");
@@ -382,6 +385,16 @@ for (const path of ["/v1/agents/{agent}/conversations/c/interactions/i/responses
 const raw = await runJson("call", "team", "GET", "/api/records/directives");
 assert.equal(raw.status, 200);
 assert.deepEqual(raw.body.records, []);
+const callBody = {mutationId: randomUUID(), recordId: "stdin-call", expectedRevision: 0,
+  value: {title: "from stdin"}, sortKey: "stdin-call"};
+assert.equal(JSON.parse((await exec(["call", S, "POST", "/api/records/directives", "--file", "-"], JSON.stringify(callBody))).stdout).status, 200);
+assert.deepEqual(JSON.parse(state.lastPostBody), callBody);
+await assert.rejects(exec(["call", S, "POST", "/api/records/directives", "--file", "-"], "{"), error => {
+  assert.notEqual(error.code, 0);
+  assert.equal(error.stderr, "rokku: Expected JSON (--json '...', --file path, or --file - for stdin)\n");
+  assert.doesNotMatch(error.stderr, /SyntaxError|\n\s+at /);
+  return true;
+});
 await fails(/is exactly/, "call", "team", "POST", "/api/records/directives", "--json", "{}");
 // a creation's own POST is sent once even when the creation is busy; a read is retried
 state.busyHits = 0;
