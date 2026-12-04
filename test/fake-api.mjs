@@ -22,7 +22,7 @@ const TEMPLATES = Object.keys(ROUTES).map(key => {
 export const ok = data => ({code: 0, data, error: null, request_id: randomUUID()});
 export const failure = (status, code, message) => ({status, body: {code, data: null, error: {message}}});
 
-// handlers: {"METHOD /path/{param}": request => data | {status, body} | {raw: Buffer} | {disconnect: true} | {stream(frame, end)} for SSE}
+// handlers: {"METHOD /path/{param}": request => data | {status, body} | {noContent: true} | {raw: Buffer} | {disconnect: true} | {stream(frame, end)} for SSE}
 export async function fakeApi(handlers) {
   const requests = [];
   const server = createServer(async (request, response) => {
@@ -41,6 +41,7 @@ export async function fakeApi(handlers) {
     const result = await handler(entry);
     if (result?.disconnect) return response.destroy();
     if (result && typeof result === "object" && "status" in result && "body" in result) return send(result.status, result.body);
+    if (result?.noContent) { response.writeHead(204); return response.end(); }
     if (result && typeof result === "object" && typeof result.stream === "function") {
       response.writeHead(200, {"Content-Type": "text/event-stream"});
       const frame = event => response.write(`event: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`);

@@ -56,7 +56,7 @@ const api = await fakeApi({
   "POST /v1/design-tokens/current/generate": () => themeResult,
   "GET /v1/theme-assets": () => themeAssets,
   "POST /v1/theme-assets": () => themeAssets[0],
-  "DELETE /v1/theme-assets/{asset_id}": () => null,
+  "DELETE /v1/theme-assets/{asset_id}": () => ({noContent: true}),
   "POST /v1/agents/{agent_id}/attachments": r => ({attachment: {attachment_id: attachmentId, state: "uploading"}, upload_session: {
     state: "available", grants: [{part_number: 1, offset_bytes: 0, size_bytes: r.body.size_bytes, method: "PUT",
       url: `http://127.0.0.1:${upload.address().port}/part`, headers: [{name: "content-length", value: `${r.body.size_bytes}`}]}], next_cursor: null}}),
