@@ -12,7 +12,7 @@ import {join, resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {promisify} from "node:util";
 
-const WORKER = resolve(process.argv[2] ?? `${import.meta.dirname}/../skills/rokku/records-worker.mjs`);
+const WORKER = resolve(process.argv[2] ?? `${import.meta.dirname}/fixtures/records-worker.mjs`);
 const {recordsWorker} = await import(pathToFileURL(WORKER).href);
 const CLI = resolve(import.meta.dirname, "../bin/rokku.mjs");
 

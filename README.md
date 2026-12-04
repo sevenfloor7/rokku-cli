@@ -18,6 +18,8 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 | Creation data | Read and write a Creation's stored data; wait for or watch changes |
 | Home | Add, remove, reorder and resize cards on your Home screen |
 | Themes | Show, save, apply, switch and undo themes |
+| Theme editing | `rokku theme set`, `rokku theme generate`, `rokku theme image` |
+| Creation guide | `rokku guide [<dir>]` |
 | Automations and tasks | Create, edit, pause and delete scheduled automations; list, read, message and cancel tasks |
 | Connectors and keys | Connect services (OAuth finishes in your browser), remove connections, see and stop the connector events a Creation gets, add your own model keys, switch the model Rokku runs on or its mode, see your key's balance |
 | Chat, memory and account | Read, search and delete chat messages; read what Rokku remembers (read-only); see your plan and credits; export your account |
@@ -113,6 +115,7 @@ rokku creations [--trashed] [--raw]
 rokku create <dir> --note "…" [--title T]                publish local source as a new creation
 rokku pull <creation> <dir> [--version N] [--force]
 rokku card-guide [<dir>]                                 save the guide Rokku's Agent reads before making a Home card
+rokku guide [<dir>]
 rokku check <creation> <dir> | --new <dir> [--records <file>] [--no-render]   run the publication checks and render, publish nothing
 rokku push <creation> <dir> --note "…" [--base N]        publish the next version
 rokku versions <creation>
@@ -126,6 +129,9 @@ rokku call <creation> <METHOD> <path> [--json '{…}']     raw request to the cr
 
 rokku home [list | add | size | move | version | remove]
 rokku theme [show [--tokens] | list | save | apply | undo | reset | delete]
+rokku theme set <key>=<value>... [--reset k1,k2] | --file <changes.json|->
+rokku theme generate --accent #RRGGBB --neutral pure|warm|cool|tinted [--tinted-background] [--contrast high]
+rokku theme image [list | add <file> [--label L] | remove <id>]
 rokku automation [list | show | create | edit | on | off | delete | fires]
 rokku task [list | show | message | cancel | retry]
 rokku connector [list | catalog | connect | remove | allow | events | stop-event]
