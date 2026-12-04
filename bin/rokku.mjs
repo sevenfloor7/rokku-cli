@@ -6,7 +6,7 @@ import {randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {hostname} from "node:os";
 import http from "node:http";
-import {DEFAULT_API, EXIT, CliError, fail, usage, sleep, when, requirePerson, readConfig, moveTokensToKeychain, withLock, writeConfig, apiBase, publicPost, api, request, parseFlags, readStdin, jsonInput, seconds, matcher, validateId, prompt, print} from "../lib/core.mjs";
+import {DEFAULT_API, EXIT, CliError, fail, usage, sleep, when, requirePerson, readConfig, moveTokensToKeychain, withLock, writeConfig, apiBase, publicPost, api, request, parseFlags, readStdin, requestBody, jsonInput, seconds, matcher, validateId, prompt, print} from "../lib/core.mjs";
 import {listCreations, resolveCreation, call, shown, listRecords, getRecord, writeRecord, deleteRecord} from "../lib/creations.mjs";
 import {sourceCommand} from "../lib/source.mjs";
 import {commands as creationCommands} from "../lib/commands/creations.mjs";
@@ -261,7 +261,7 @@ async function main() {
     if (!method || !path?.startsWith("/")) usage("Usage: rokku call <creation> <METHOD> </path> [--json '{...}']");
     const verb = method.toUpperCase();
     const creation = await resolveCreation(config, ref, {exact: !["GET", "HEAD"].includes(verb)});
-    const body = flags.json !== undefined || flags.file !== undefined ? JSON.parse(flags.json ?? readFileSync(flags.file, "utf8")) : undefined;
+    const body = await requestBody(flags);
     const result = await call(config, creation, verb, path, body);
     print(result);
     if (result.status >= 400) process.exitCode = 1;
@@ -280,7 +280,7 @@ async function main() {
     if (!path?.startsWith("/")) usage("Usage: rokku api [GET] </v1/...>  |  rokku api <METHOD> </v1/...> --write [--json '{...}' | --file f]");
     const verb = method.toUpperCase();
     if (verb !== "GET" && !flags.write) fail(`rokku api only reads unless you pass --write; ${verb} ${path} would change your account`);
-    const body = flags.json !== undefined || flags.file !== undefined ? JSON.parse(flags.json ?? readFileSync(flags.file === "-" ? 0 : flags.file, "utf8")) : undefined;
+    const body = await requestBody(flags);
     if (verb === "GET" && body !== undefined) fail("GET requests cannot carry a body");
     // Answering the agent's cards and changing what Rokku may do are the user's own decisions.
     if (verb !== "GET" && USER_DECISIONS.test(path)) await requirePerson(`${verb} ${path} answers a card or changes what Rokku may do`);
