@@ -53,8 +53,9 @@ const HELP = `rokku — your Rokku account from Claude Code / Codex
 
   rokku create   <dir> --note "…" [--title T] [--description D --icon icon.png]   publish local source as a new creation (v1)
   rokku pull     <creation> <dir> [--version N] [--force]   download a version's source (page, Worker, Card.tsx, manifest.json)
-  rokku check    <creation> [<dir>] [--note "…"] [--base N]   run the publication checks on local source, publish nothing
-  rokku check    --new <dir> [--title T]             the same for a creation not created yet
+  rokku card-guide [<dir>]                         save the guide Rokku's Agent reads before making a Home card, in <dir>/.rokku/card-guide/
+  rokku check    <creation> [<dir>] [--note "…"] [--base N] [--records <file>] [--no-render]   run the publication checks on local source and render it, publish nothing
+  rokku check    --new <dir> [--title T] [--records <file>] [--no-render]   the same for a creation not created yet
   rokku push     <creation> [<dir>] --note "…" [--base N]   publish local source as the next version (same checks as the agent);
                                                      builds on the version the dir was pulled at, or --base N
   rokku versions <creation> [--raw]                  list every saved version
@@ -268,7 +269,7 @@ async function main() {
   }
   if (command === "data") return dataCommand(config, positional, flags);
   if (Object.hasOwn(COMMANDS, command)) return COMMANDS[command].run(config, positional, flags);
-  if (["create", "push", "check", "pull", "secret", "versions"].includes(command)) {
+  if (["create", "push", "check", "pull", "secret", "versions", "card-guide"].includes(command)) {
     await sourceCommand(config, command, positional, flags);
     return;
   }

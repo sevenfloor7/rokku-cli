@@ -1,9 +1,11 @@
 // Creation lifecycle, Home and theme commands send what the routes expect.
 import assert from "node:assert/strict";
-import {randomUUID} from "node:crypto";
-import {mkdtempSync, writeFileSync} from "node:fs";
+import {createHash, randomUUID} from "node:crypto";
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {join, resolve} from "node:path";
+import {createServer} from "node:http";
+import {pathToFileURL} from "node:url";
 import {fakeApi, failure} from "./fake-api.mjs";
 
 const PING = {artifact_id: randomUUID(), title: "Ping", latest_version: 3, lifecycle_revision: 4, lifecycle_state: "active", app_url: null};
@@ -15,7 +17,25 @@ let tokens = {revision: 11, system_version: 2, theme: {kind: "saved", name: "Cal
 const themes = [{theme_id: randomUUID(), name: "Calm", created_at: "2026-11-01T00:00:00Z"}, {theme_id: randomUUID(), name: "Bright", created_at: "2026-11-02T00:00:00Z"}];
 let publication = null, homeRefusal = null, linksOff = false, checkErrors = [], runtime = null;
 
+const facts = {revision: 11, generation_bundle_digest: "bundle", text: "# Theme\nUse these tokens.\n"};
+let guide = {generation_bundle_digest: "bundle", files: [
+  {path: "RN/Components.d.ts", text: "declare namespace Rokku {}"},
+  {path: "extra.md", text: "More guidance"},
+  {path: "CardDesign.md", text: "Design a card"},
+  {path: "RN/GenerationGuide.md", text: "Card contract"},
+]}, factsResult = facts, checkRender, renderViews = [], shotFailure = false;
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+const shot = {surface: "page_first", width: 1, height: 1, sha256: createHash("sha256").update(png).digest("hex")};
+const CHECK_NEW = "POST /v1/agents/{agent_id}/artifacts:check";
+const CHECK_EXISTING = "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/versions:check";
+const RENDER = "GET /v1/agents/{agent_id}/artifact-check-renders/{render_id}";
+const SHOT = "GET /v1/agents/{agent_id}/artifact-check-renders/{render_id}/shots/{surface}";
 const api = await fakeApi({
+  "GET /v1/home-card-guide": () => guide,
+  "GET /v1/design-tokens/current/facts": () => factsResult,
+  [CHECK_EXISTING]: () => ({errors: checkErrors, warnings: [], render: checkRender}),
+  [RENDER]: () => renderViews.length > 1 ? renderViews.shift() : renderViews[0],
+  [SHOT]: () => shotFailure === "network" ? {disconnect: true} : shotFailure ? failure(500, 5000, "download failed") : {raw: png, contentType: "image/png"},
   "GET /v1/agents/{agent_id}/artifacts": r => ({items: r.query.lifecycle === "trashed" ? [OLD] : [PING], next_cursor: null}),
   "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/trash": () => ({purge_after: "2026-12-17T00:00:00Z"}),
   "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/restore": () => ({}),
@@ -41,7 +61,7 @@ const api = await fakeApi({
     : {status: 200, body: {code: 3000, data: null, error: {message: "Design-token theme source not found", details: {reason: "not_found"}}}},
   "POST /v1/design-tokens/current/reset": () => ({...tokens, theme: {kind: "saved", id: randomUUID(), version: null, is_modified: false}}),
   "DELETE /v1/design-token-themes/{theme_id}": () => null,
-  "POST /v1/agents/{agent_id}/artifacts:check": () => ({errors: checkErrors, warnings: []}),
+  [CHECK_NEW]: () => ({errors: checkErrors, warnings: [], render: checkRender}),
 });
 const {run, last} = api;
 
@@ -161,14 +181,190 @@ assert.match((await run(["theme"])).stdout, /a theme your Rokku agent made, not 
 tokens = {...tokens, theme: {kind: "builtin", id: "dot", name: "dot", is_modified: true}};
 assert.match((await run(["theme"])).stdout, /built-in theme dot, changed by your Rokku agent and not saved yet/, "an agent edit of a built-in theme is reported");
 
+// Guide files come from the response, replace old files, and retain the approved display order.
+const guideDir = mkdtempSync(join(tmpdir(), "rokku-guide-"));
+const guideRoot = join(guideDir, ".rokku/card-guide");
+mkdirSync(guideRoot, {recursive: true});
+writeFileSync(join(guideRoot, "stale.md"), "old");
+const guided = await run(["card-guide", guideDir]);
+assert.equal(guided.code, 0, guided.stderr);
+assert.equal(guided.stdout, `Wrote what the Rokku agent reads before it makes a Home card, into ${guideRoot}/:
+  CardDesign.md          how a Home card should look
+  RN/GenerationGuide.md  the card contract: sizes, hooks, data, actions
+  RN/Components.d.ts     every component and its props
+  theme-facts.md         the user's current theme
+  extra.md`);
+for (const file of guide.files) assert.equal(readFileSync(join(guideRoot, file.path), "utf8"), file.text);
+assert.equal(readFileSync(join(guideRoot, "theme-facts.md"), "utf8"), facts.text);
+assert.ok(!existsSync(join(guideRoot, "stale.md")));
+assert.equal((await run(["card-guide", guideDir, "--bogus"])).code, 64);
+assert.equal((await run(["card-guide", guideDir, "extra"])).code, 64);
+const goodGuide = guide;
+guide = {...guide, files: [{path: "../escape.md", text: "outside"}]};
+assert.equal((await run(["card-guide", guideDir])).code, 1);
+assert.ok(!existsSync(join(guideDir, ".rokku/escape.md")));
+assert.equal(readFileSync(join(guideRoot, "CardDesign.md"), "utf8"), "Design a card");
+guide = {status: 503, body: {code: 5000, data: null, error: {message: "Unavailable", details: {reason: "generation_bundle_unavailable"}}}};
+const unavailable = await run(["card-guide", guideDir]);
+assert.equal(unavailable.code, 5);
+assert.match(unavailable.stderr, /Not written: the card guide is not available right now\. Try again in a while\./);
+assert.equal(readFileSync(join(guideRoot, "CardDesign.md"), "utf8"), "Design a card");
+const absentGuide = join(guideDir, "absent");
+assert.equal((await run(["card-guide", absentGuide])).code, 5);
+assert.ok(!existsSync(absentGuide));
+guide = goodGuide;
+factsResult = failure(500, 5000, "no facts");
+assert.equal((await run(["card-guide", absentGuide])).code, 5);
+assert.ok(!existsSync(absentGuide));
+factsResult = facts;
+const tokenText = await run(["theme", "show", "--tokens"]);
+assert.equal(tokenText.code, 0, tokenText.stderr);
+assert.equal(tokenText.stdout, facts.text.trim());
+assert.deepEqual(JSON.parse((await run(["theme", "show", "--tokens", "--raw"])).stdout), facts);
+
 // checks for a creation not created yet
 const draft = mkdtempSync(join(tmpdir(), "rokku-new-"));
 writeFileSync(join(draft, "manifest.json"), JSON.stringify({schema_version: 2, mime_type: "text/html", entrypoint: "index.html", assets: ["index.html"]}));
 writeFileSync(join(draft, "index.html"), "<p>hi</p>");
 assert.match((await run(["check", "--new", draft, "--title", "Hello"])).stdout, /Hello: source passes/);
 assert.deepEqual(Object.keys(last("POST /v1/agents/{agent_id}/artifacts:check").body.files), ["index.html"]);
+assert.equal(last(CHECK_NEW).body.render, true);
+mkdirSync(join(draft, ".rokku/renders"), {recursive: true});
+writeFileSync(join(draft, ".rokku/renders/stale.png"), "stale");
+writeFileSync(join(draft, ".rokku/notes.md"), "local only");
+await run(["check", "--new", draft, "--no-render"]);
+assert.ok(!("render" in last(CHECK_NEW).body));
+assert.deepEqual(Object.keys(last(CHECK_NEW).body.files), ["index.html"]);
+for (const invalid of ["not json", "null", "[]", '{"a":{}}', '{"a":[null]}', '{"a":[{}]}', '{"a":[{"value":[]}]}', '{"a":[{"value":null}]}',
+  JSON.stringify({a: Array.from({length: 11}, () => ({value: {}})), b: Array.from({length: 10}, () => ({value: {}}))})]) {
+  for (const args of [["--new", draft], ["Ping", draft]]) {
+    const before = api.requests.length;
+    assert.equal((await run(["check", ...args, "--records", "-"], invalid)).code, 64);
+    assert.equal(api.requests.length, before, "invalid examples send nothing, including creation lookup");
+  }
+}
+const examples = {items: [{value: {title: "Example"}, record_id: "example", sort_key: "1"}]};
+const examplesFile = join(draft, "examples.json");
+writeFileSync(examplesFile, JSON.stringify(examples));
+assert.equal((await run(["check", "--new", draft, "--records", examplesFile])).code, 0);
+assert.deepEqual(last(CHECK_NEW).body.preview_records, examples);
+assert.equal((await run(["check", "--new", draft, "--records", "-"], JSON.stringify(examples))).code, 0);
+assert.deepEqual(last(CHECK_NEW).body.preview_records, examples);
+assert.equal((await run(["check", "--new", draft, "--no-render", "--records", "missing.json"])).code, 0);
+assert.ok(!("preview_records" in last(CHECK_NEW).body));
+
+// Owner data: one page per collection, sampled round-robin with no more than 20 records in total.
+let recordsFail = false, emptyRecords = false;
+const dataRequests = [];
+const gateway = createServer((request, response) => {
+  const url = new URL(request.url, "http://x");
+  response.setHeader("Content-Type", "application/json");
+  if (url.pathname === "/") {
+    response.setHeader("Set-Cookie", "session=test");
+    return response.end(JSON.stringify({csrf_token: "csrf", expires_at: new Date(Date.now() + 3600_000).toISOString()}));
+  }
+  dataRequests.push(request.url);
+  if (recordsFail) { response.statusCode = 403; return response.end(JSON.stringify({kind: "forbidden"})); }
+  const records = emptyRecords ? [] : [{deleted: true, value: {}}, ...Array.from({length: 25}, (_, i) => ({value: {i}, record_id: `${i}`, sort_key: `${i}`, revision: 1}))];
+  response.end(JSON.stringify({records, next: {id: "next-page"}}));
+});
+await new Promise(done => gateway.listen(0, "127.0.0.1", done));
+PING.app_url = `http://127.0.0.1:${gateway.address().port}`;
+const manifest = JSON.parse(readFileSync(join(draft, "manifest.json"), "utf8"));
+writeFileSync(join(draft, "manifest.json"), JSON.stringify({...manifest, data_collections: [{name: "a"}, {name: "b"}, {name: "c"}]}));
+assert.equal((await run(["check", "Ping", draft])).code, 0);
+assert.deepEqual(dataRequests, ["/api/records/a", "/api/records/b", "/api/records/c"]);
+const sampled = last(CHECK_EXISTING).body.preview_records;
+assert.deepEqual(Object.values(sampled).map(rows => rows.length), [7, 7, 6]);
+assert.deepEqual(sampled.a[0], {value: {i: 0}, record_id: "0", sort_key: "0"});
+assert.equal(last(CHECK_EXISTING).body.render, true);
+let reads = dataRequests.length;
+await run(["check", "Ping", draft, "--no-render"]);
+assert.equal(dataRequests.length, reads);
+assert.ok(!("render" in last(CHECK_EXISTING).body));
+await run(["check", "Ping", draft, "--records", examplesFile]);
+assert.equal(dataRequests.length, reads);
+assert.deepEqual(last(CHECK_EXISTING).body.preview_records, examples);
+recordsFail = true;
+const unreadable = await run(["check", "Ping", draft]);
+assert.equal(unreadable.code, 0);
+assert.match(unreadable.stderr, /Could not read this Creation's current records: .*\. Rendering without data\./);
+assert.ok(!("preview_records" in last(CHECK_EXISTING).body));
+recordsFail = false; emptyRecords = true;
+await run(["check", "Ping", draft]);
+assert.ok(!("preview_records" in last(CHECK_EXISTING).body));
+emptyRecords = false;
+
+// Use the same CLI with shorter polling constants, without adding a user-facing configuration flag.
+const preload = join(draft, "render-timing.mjs");
+const renderRun = (args, input, timeout = 5000) => {
+  writeFileSync(preload, `import {RENDER_POLL} from ${JSON.stringify(pathToFileURL(resolve("lib/source.mjs")).href)}; RENDER_POLL.interval = 5; RENDER_POLL.timeout = ${timeout};`);
+  return run(args, input, {NODE_OPTIONS: `--import=${preload}`});
+};
+checkRender = {render_id: "render-one", status: "pending"};
+const renderedView = {render_id: "render-one", status: "rendered", records: "ignored", shots: [shot], notes: ["Backend note, unchanged."]};
+renderViews = [{status: "pending"}, renderedView];
+const rendered = await renderRun(["check", "--new", draft]);
+assert.equal(rendered.code, 0, rendered.stderr);
+assert.equal(rendered.stdout, `${draft.split("/").at(-1)}: source passes the publication checks. Publish it with: rokku create ${draft} --note "…"
+Rendered with the user's current theme and no data, so parts that show data are in their empty state:
+  ${draft}/.rokku/renders/page_first.png
+These are browser renders, close to what the phone draws; text in the system font may wrap slightly differently there.
+Backend note, unchanged.`);
+assert.deepEqual(readFileSync(join(draft, ".rokku/renders/page_first.png")), png);
+assert.deepEqual(readdirSync(join(draft, ".rokku/renders")), ["page_first.png"]);
+assert.equal(last(SHOT).headers.authorization, "Bearer a");
+assert.equal(last(SHOT).params.render_id, "render-one");
+renderViews = [{...renderedView, status: "partial", shots: [shot, {...shot, surface: "home_small", sha256: "bad"}]}];
+const partial = await renderRun(["check", "Ping", draft]);
+assert.equal(partial.code, 0);
+assert.match(partial.stdout, /a few of this Creation's current records/);
+assert.deepEqual(readdirSync(join(draft, ".rokku/renders")), ["page_first.png"]);
+const exampleRender = await renderRun(["check", "Ping", draft, "--records", examplesFile]);
+assert.equal(exampleRender.code, 0);
+assert.match(exampleRender.stdout, /the example records you passed/);
+renderViews = [{...renderedView, status: "partial", shots: [{...shot, sha256: "bad"}]}];
+const badSha = await renderRun(["check", "--new", draft]);
+assert.equal(badSha.code, 0);
+assert.match(badSha.stdout, /Not rendered: the render did not finish \(failed\). The checks above still apply./);
+assert.deepEqual(readdirSync(join(draft, ".rokku/renders")), []);
+for (const status of ["busy", "unavailable"]) {
+  checkRender = {status};
+  const before = api.requests.filter(r => r.route === RENDER).length;
+  const result = await renderRun(["check", "--new", draft]);
+  assert.equal(result.code, 0);
+  assert.ok(result.stdout.endsWith(status === "busy"
+    ? "Not rendered: another render for this account is still running. Run check again in a minute."
+    : "Not rendered: rendering is not available right now. The checks above still apply."));
+  assert.equal(api.requests.filter(r => r.route === RENDER).length, before);
+}
+checkRender = {render_id: "render-one", status: "pending"};
+for (const status of ["failed", "timeout", "pending"]) {
+  renderViews = [{status}];
+  const result = await renderRun(["check", "--new", draft], undefined, status === "pending" ? 50 : 5000);
+  assert.equal(result.code, 0);
+  assert.ok(result.stdout.endsWith(`Not rendered: the render did not finish (${status === "failed" ? "failed" : "timeout"}). The checks above still apply.`));
+}
+for (const failureView of [failure(500, 5000, "poll failed"), {disconnect: true}]) {
+  renderViews = [failureView];
+  const pollFailure = await renderRun(["check", "--new", draft]);
+  assert.equal(pollFailure.code, 0);
+  assert.match(pollFailure.stdout, /did not finish \(failed\)/);
+}
+renderViews = [renderedView];
+for (const mode of [true, "network"]) {
+  shotFailure = mode;
+  const downloadFailure = await renderRun(["check", "--new", draft]);
+  assert.equal(downloadFailure.code, 0);
+  assert.match(downloadFailure.stdout, /did not finish \(failed\)/);
+}
+shotFailure = false;
+const pollsBeforeFailure = api.requests.filter(r => r.route === RENDER).length;
+await renderRun(["check", "--new", draft, "--no-render"]);
+assert.equal(api.requests.filter(r => r.route === RENDER).length, pollsBeforeFailure);
 checkErrors = [{path: "index.html", message: "needs the theme contract"}];
 const failed = await run(["check", "--new", draft]);
+assert.equal(api.requests.filter(r => r.route === RENDER).length, pollsBeforeFailure);
 assert.equal(failed.code, 6); assert.match(failed.stderr, /needs the theme contract/);
 
 // A source over 32 MiB is refused before anything is sent: Rokku would cut the upload off mid-way,
@@ -185,5 +381,6 @@ for (const args of [["check", "--new", large], ["create", large, "--note", "A bi
 }
 assert.equal(api.requests.filter((r, i) => i >= sent && r.route.startsWith("POST ") && r.route.includes("/artifacts")).length, 0, "nothing is uploaded");
 
+gateway.closeAllConnections(); gateway.close();
 api.close();
 console.log("ok — creation lifecycle, Home and theme commands");
