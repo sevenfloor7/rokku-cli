@@ -18,7 +18,7 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 | Creation data | Read and write a Creation's stored data; wait for or watch changes |
 | Home | Add, remove, reorder and resize cards on your Home screen |
 | Themes | Show, save, apply, switch and undo themes |
-| Theme editing | `rokku theme set`, `rokku theme generate`, `rokku theme image` |
+| Theme editing | `rokku theme values`, `rokku theme set`, `rokku theme generate`, `rokku theme image` |
 | Creation guide | `rokku guide [<dir>]` |
 | Automations and tasks | Create, edit, pause and delete scheduled automations; list, read, message and cancel tasks |
 | Connectors and keys | Connect services (OAuth finishes in your browser), remove connections, see and stop the connector events a Creation gets, add your own model keys, switch the model Rokku runs on or its mode, see your key's balance |
@@ -129,6 +129,7 @@ rokku call <creation> <METHOD> <path> [--json '{…}']     raw request to the cr
 
 rokku home [list | add | size | move | version | remove]
 rokku theme [show [--tokens] | list | save | apply | undo | reset | delete]
+rokku theme values [<kind>...]
 rokku theme set <key>=<value>... [--reset k1,k2] | --file <changes.json|->
 rokku theme generate --accent #RRGGBB --neutral pure|warm|cool|tinted [--tinted-background] [--contrast high]
 rokku theme image [list | add <file> [--label L] | remove <id>]
