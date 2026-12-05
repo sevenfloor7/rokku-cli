@@ -57,6 +57,7 @@ const api = await fakeApi({
   "POST /v1/design-tokens/current/generate": () => themeResult,
   "GET /v1/theme-assets": () => themeAssets,
   "POST /v1/theme-assets": () => themeAssets[0],
+  "POST /v1/theme-assets:generate": () => themeAssets[0],
   "DELETE /v1/theme-assets/{asset_id}": () => ({noContent: true}),
   "POST /v1/agents/{agent_id}/attachments": r => ({attachment: {attachment_id: attachmentId, state: "uploading"}, upload_session: {
     state: "available", grants: [{part_number: 1, offset_bytes: 0, size_bytes: r.body.size_bytes, method: "PUT",
@@ -252,6 +253,17 @@ assert.deepEqual(uploaded, png);
 assert.equal(last("POST /v1/agents/{agent_id}/attachments/{attachment_id}/complete").body.size_bytes, png.length);
 assert.deepEqual(last("POST /v1/theme-assets").body, {label: "portrait", attachment_id: attachmentId});
 assert.equal((await run(["theme", "image", "add", changesFile])).code, 64);
+const generated = await run(["theme", "image", "generate", "a", "sleeping", "cat", "--kind", "subject", "--colors", "#112233, #445566"]);
+assert.equal(generated.code, 0, generated.stderr);
+assert.match(generated.stdout, /^Added ".*" to your theme images \(/);
+const generateCall = last("POST /v1/theme-assets:generate");
+assert.deepEqual(generateCall.body, {label: "a sleeping cat", prompt: "a sleeping cat", kind: "subject", exact_colors: ["#112233", "#445566"]});
+assert.ok(generateCall.headers["idempotency-key"]);
+await run(["theme", "image", "generate", "dusk sky", "--kind", "background", "--label", "Dusk", "--aspect-ratio", "9:16"]);
+assert.deepEqual(last("POST /v1/theme-assets:generate").body, {label: "Dusk", prompt: "dusk sky", kind: "background", aspect_ratio: "9:16"});
+assert.equal((await run(["theme", "image", "generate", "a cat"])).code, 64);
+assert.equal((await run(["theme", "image", "generate", "--kind", "subject"])).code, 64);
+
 assert.equal((await run(["theme", "image", "remove", "asset-1"])).code, 64);
 assert.equal(last("DELETE /v1/theme-assets/{asset_id}"), undefined);
 assert.equal((await run(["theme", "image", "remove", "asset-1", "--yes"])).code, 0);

@@ -24,7 +24,7 @@ Rokku 是 iPhone 上的个人 AI 助手。装上这个 CLI 后，电脑上的编
 | 作品数据 | 读写作品里存的数据，等待或监听数据变化 |
 | 首页 | 放上、拿下、排序、改尺寸 |
 | 主题 | 查看、保存、应用、切换、撤销 |
-| 主题编辑 | `rokku theme values`、`rokku theme set`、`rokku theme generate`、`rokku theme image` |
+| 主题编辑 | `rokku theme values`、`rokku theme set`、`rokku theme generate`、`rokku theme image`、`rokku theme image generate` |
 | 作品说明 | `rokku guide [<dir>]` |
 | 定时任务和任务 | 新建、修改、暂停、删除定时任务；查看任务、追加消息、取消任务 |
 | 连接器和 Key | 连接第三方服务（OAuth 在浏览器里完成）；删除连接；查看和停掉作品收到的连接器事件；添加自带的模型 Key；切换 Rokku 用的模型或模式；查看 Key 的余额 |
