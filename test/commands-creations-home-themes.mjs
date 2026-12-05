@@ -15,7 +15,12 @@ let home = {revision: 7, items: [
   {artifact_id: randomUUID(), title: "Notes", home_size: "s", artifact_version: 1, home_order: "grid-v1-00000001"}]};
 let tokens = {revision: 11, system_version: 2, theme: {kind: "saved", name: "Calm", version: 3}, updated_at: "2026-11-17T08:00:00Z"};
 const themes = [{theme_id: randomUUID(), name: "Calm", created_at: "2026-11-01T00:00:00Z"}, {theme_id: randomUUID(), name: "Bright", created_at: "2026-11-02T00:00:00Z"}];
-let publication = null, homeRefusal = null, linksOff = false, checkErrors = [], runtime = null;
+tokens.theme.id = themes[0].theme_id;
+const valuesResult = {revision: 11, digest: "digest", recent_versions: [10], theme: tokens.theme,
+  value_kinds: {hex: {type: "string"}, Character: {type: "object"}},
+  values: {hex: {accent: "#123456"}, Character: {motion: "static"}, Background: {mode: "solid"}},
+  edited: [], semantic_colors: {}, theme_assets: [], capabilities: {}};
+let publication = null, homeRefusal = null, homeMutate = false, linksOff = false, checkErrors = [], runtime = null;
 
 const facts = {revision: 11, system_version: 2, value_kinds_version: "vk-1", generation_bundle_digest: "bundle", text: "# Theme\nUse these tokens.\n"};
 let guide = {generation_bundle_digest: "bundle", files: [
@@ -54,7 +59,7 @@ const api = await fakeApi({
   "GET /v1/home-card-guide": () => guide,
   "GET /v1/artifact-guide": () => artifactGuide,
   "GET /v1/design-tokens/current/facts": () => factsResult,
-  "GET /v1/design-tokens/current/values": () => ({revision: 11, values: {color: {"semantic/colors/color.text.primary/light": "theme900"}}, edited: []}),
+  "GET /v1/design-tokens/current/values": () => valuesResult,
   "POST /v1/design-tokens/current/apply": () => themeConflict
     ? {status: themeConflict === "body" ? 200 : 409, body: {code: 3001, data: null, error: {message: "Conflict", details: {reason: "version_conflict", revision: 13, system_version: 2, value_kinds_version: "vk2"}}}}
     : themeResult,
@@ -84,13 +89,26 @@ const api = await fakeApi({
   "PUT /v1/agents/{agent_id}/artifacts/{artifact_id}/public-publication": r => (publication = {revision: 1, state: r.body.state, public_url: "https://p.example/x", artifact_version: r.body.artifact_version}),
   "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/usage": () => ({month_start: "2026-11-01", dimensions: [{dimension: "requests", owner: 3, public: 0, status: "ok"}]}),
   "GET /v1/home/artifacts": () => home,
+  "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/versions/{version}": () => ({manifest: {rn_card: {size: "m"}}}),
   "PATCH /v1/home/artifacts/{artifact_id}": r => homeRefusal
     ? {status: 409, body: {code: 3001, data: null, error: {message: "Not on Home", details: {reason: homeRefusal}}}}
-    : {revision: r.body.expected_revision + 1, artifact_id: r.params.artifact_id, item: null},
+    : (homeMutate && (() => {
+      const items = home.items.filter(item => item.artifact_id !== r.params.artifact_id);
+      const item = home.items.find(item => item.artifact_id === r.params.artifact_id) ?? {artifact_id: r.params.artifact_id, title: PING.title, home_size: "m", artifact_version: 3};
+      const target = r.body.home_position;
+      const index = target === "top" ? 0 : target === "bottom" ? items.length : target?.artifact_id
+        ? items.findIndex(other => other.artifact_id === target.artifact_id) + (target.relation === "after" ? 1 : 0) : items.length;
+      items.splice(index, 0, {...item, home_size: r.body.home_size ?? item.home_size});
+      home = {...home, items: items.map((entry, i) => ({...entry, home_order: `grid-v1-${String(i + 1).padStart(8, "0")}`}))};
+    })(), {revision: r.body.expected_revision + 1, artifact_id: r.params.artifact_id, item: null}),
   "DELETE /v1/home/artifacts/{artifact_id}": r => ({revision: 8, artifact_id: r.params.artifact_id, item: null}),
   "GET /v1/design-tokens/current": () => tokens,
   "GET /v1/design-token-themes": () => ({items: themes, next_cursor: null}),
-  "POST /v1/design-token-themes": r => ({theme_id: randomUUID(), name: r.body.name}),
+  "POST /v1/design-token-themes": r => themes.some(theme => theme.name === r.body.name)
+    ? {status: 409, body: {code: 3001, data: null, error: {message: "resource version conflict", details: {current_version: 11, reason: "version_conflict"}}}}
+    : r.body.name === "Taken" ? {status: 409, body: {code: 3001, data: null, error: {message: "name taken", details: {name: "Taken", reason: "name_taken"}}}}
+    : r.body.name === "Raced" ? {status: 409, body: {code: 3001, data: null, error: {message: "resource version conflict", details: {current_version: 12, reason: "version_conflict"}}}}
+    : {theme_id: randomUUID(), name: r.body.name},
   "POST /v1/design-token-themes/{theme_id}/apply": () => tokens,
   "POST /v1/design-tokens/current/undo": () => ({...tokens, theme: {kind: "system"}}),
   "POST /v1/design-tokens/current/builtin-themes/{builtin_id}/apply": r => r.params.builtin_id === "dot"
@@ -184,6 +202,35 @@ delete PING.active_version;
 homeRefusal = "home_card_required";
 const cardless = await run(["home", "add", "Ping"]);
 assert.equal(cardless.code, 1, "a version without a Home card is not a conflict"); assert.match(cardless.stderr, /has no Home card/);
+assert.match(cardless.stderr, /rokku card-guide <dir>/);
+homeRefusal = null; homeMutate = true;
+home = {...home, items: [
+  {artifact_id: home.items[0].artifact_id, title: "Notes", home_size: "s", artifact_version: 1, home_order: "grid-v1-00000001"},
+  {artifact_id: PING.artifact_id, title: "Ping", home_size: "m", artifact_version: 3, home_order: "grid-v1-00000002"},
+  {artifact_id: home.items.at(-1).artifact_id, title: "Loose", home_size: "s", artifact_version: 1, home_order: "grid-v1-00000003"}]};
+const before = await run(["home", "move", "Ping", "--before", "Notes"]);
+assert.equal(before.code, 0, before.stderr);
+assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body.home_position, "top");
+assert.match(before.stdout, /Position 1\. Before: none\. After: Notes\./);
+const after = await run(["home", "move", "Ping", "--after", "Loose"]);
+assert.equal(after.code, 0, after.stderr);
+assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body.home_position, "bottom");
+assert.match(after.stdout, /Position 3\. Before: Loose\. After: none\./);
+const absentNeighbor = await run(["home", "move", "Ping", "--after", "Missing"]);
+assert.equal(absentNeighbor.code, 1);
+assert.match(absentNeighbor.stderr, /Missing is not on your Home/);
+const selfNeighbor = await run(["home", "move", "Ping", "--before", "Ping"]);
+assert.equal(selfNeighbor.code, 1);
+assert.match(selfNeighbor.stderr, /Pick another Creation to move it next to\./);
+const iconSize = await run(["home", "size", "Ping", "s"]);
+assert.equal(iconSize.code, 0, iconSize.stderr);
+assert.match(iconSize.stdout, /Size s shows only the icon\. Use m or l to show the card\./);
+home = {...home, items: home.items.filter(item => item.artifact_id !== PING.artifact_id)};
+const iconAdd = await run(["home", "add", "Ping", "--size", "s"]);
+assert.equal(iconAdd.code, 0, iconAdd.stderr);
+assert.match(iconAdd.stdout, /Size s shows only the icon\. Use m or l to show the card\./);
+assert.match(iconAdd.stdout, /Position 3\. Before: Loose\. After: none\./);
+homeMutate = false;
 
 // an unknown flag is refused, not ignored
 const unknown = await run(["secret", "set", "TOKEN", "--host", "api.example.com", "--value", "abc"]);
@@ -194,9 +241,24 @@ assert.equal(trailing.code, 64); assert.match(trailing.stderr, /has no --bogus/,
 
 // themes: apply/undo carry the current revisions
 assert.match((await run(["theme"])).stdout, /"Calm"/);
-assert.match((await run(["theme", "list"])).stdout, /Bright/);
+const savedList = (await run(["theme", "list"])).stdout;
+assert.match(savedList, /IN USE/);
+assert.match(savedList, /Calm\s+yes\s+/);
+assert.match(savedList, /Bright/);
+tokens.theme.is_modified = true;
+assert.match((await run(["theme"])).stdout, /"Calm", changed since it was applied and not saved/);
+assert.match((await run(["theme", "list"])).stdout, /Calm\s+yes, changed\s+/);
+tokens.theme.is_modified = false;
 await run(["theme", "save", "Mine"]);
 assert.deepEqual(last("POST /v1/design-token-themes").body, {name: "Mine", expected_revision: 11});
+// a taken name is explained, whether the server says name_taken or (older servers) version_conflict
+const reused = await run(["theme", "save", "Bright"]);
+assert.equal(reused.code, 4); assert.match(reused.stderr, /A saved theme is already called "Bright".*rokku theme delete "Bright"/s);
+const taken = await run(["theme", "save", "Taken"]);
+assert.equal(taken.code, 4); assert.match(taken.stderr, /A saved theme is already called "Taken"/);
+// a real version conflict is not mistaken for a taken name
+const raced = await run(["theme", "save", "Raced"]);
+assert.equal(raced.code, 4); assert.doesNotMatch(raced.stderr, /already called/); assert.match(raced.stderr, /version_conflict/);
 await run(["theme", "apply", "bright"]);
 assert.equal(last("POST /v1/design-token-themes/{theme_id}/apply").params.theme_id, themes[1].theme_id);
 assert.deepEqual(last("POST /v1/design-token-themes/{theme_id}/apply").body, {expected_revision: 11, expected_system_version: 2, expected_theme_version: 3});
@@ -212,11 +274,18 @@ assert.equal(missing.code, 1); assert.match(missing.stderr, /No theme is called 
 assert.equal((await run(["theme", "delete", "Calm"])).code, 64);
 await run(["theme", "delete", "Calm", "--yes"]);
 assert.equal(last("DELETE /v1/design-token-themes/{theme_id}").params.theme_id, themes[0].theme_id);
-const values = await run(["theme", "values", "Background", "Color"]);
+const values = await run(["theme", "values", "Character", "hex"]);
 assert.equal(values.code, 0, values.stderr);
-assert.equal(JSON.parse(values.stdout).values.color["semantic/colors/color.text.primary/light"], "theme900");
-assert.equal(last("GET /v1/design-tokens/current/values").search, "?value_kinds=Background&value_kinds=Color");
-await run(["theme", "values"]);
+assert.deepEqual(JSON.parse(values.stdout), {theme: valuesResult.theme, value_kinds: valuesResult.value_kinds,
+  values: {hex: valuesResult.values.hex, Character: valuesResult.values.Character}});
+assert.equal(last("GET /v1/design-tokens/current/values").search, "?value_kinds=Character&value_kinds=hex");
+valuesResult.unknown_value_kinds = ["missing"];
+assert.deepEqual(JSON.parse((await run(["theme", "values", "missing"])).stdout),
+  {theme: valuesResult.theme, value_kinds: valuesResult.value_kinds, values: {}, unknown_value_kinds: ["missing"]});
+delete valuesResult.unknown_value_kinds;
+assert.deepEqual(JSON.parse((await run(["theme", "values", "hex", "--raw"])).stdout), valuesResult);
+assert.deepEqual(JSON.parse((await run(["theme", "values"])).stdout), {theme: valuesResult.theme, values: valuesResult.values,
+  edited: [], semantic_colors: {}, theme_assets: [], capabilities: {}});
 assert.equal(last("GET /v1/design-tokens/current/values").search, "");
 const set = await run(["theme", "set", "semantic/color/accent=#FF6600", 'references/x={"kind":"image","image":"asset-1"}', "--reset", "semantic/color/old"]);
 assert.equal(set.code, 0, set.stderr);
@@ -224,8 +293,9 @@ assert.deepEqual(last("POST /v1/design-tokens/current/apply").body, {expected_re
   expected_value_kinds_version: "vk-1", changes: [{key: "semantic/color/accent", value: "#FF6600"},
     {key: "references/x", value: {kind: "image", image: "asset-1"}}], reset_keys: ["semantic/color/old"]});
 assert.match(set.stdout, /Theme updated \(revision 12\)/);
-assert.match(set.stdout, /Adjusted for readability: .*semantic\/color\/text/);
-assert.match(set.stdout, /Still hard to read: .*light/);
+assert.match(set.stdout, /  Adjusted for readability: semantic\/color\/text from #eee to #111/);
+assert.match(set.stdout, /  Still hard to read in light mode: text \(#eee\) on surface \(#fff\)/);
+assert.match((await run(["help", "theme"])).stdout, /Rokku's avatar is not part of the theme: to change it, use rokku ask \(with --image <file> for a reference\)\.$/);
 assert.match(set.stdout, /Already set, unchanged: semantic\/color\/accent/);
 assert.deepEqual(JSON.parse((await run(["theme", "set", "semantic/color/accent=#FF6600", "--raw"])).stdout), themeResult);
 const fileDir = mkdtempSync(join(tmpdir(), "rokku-theme-"));
@@ -341,7 +411,9 @@ assert.deepEqual(JSON.parse((await run(["theme", "show", "--tokens", "--raw"])).
 const draft = mkdtempSync(join(tmpdir(), "rokku-new-"));
 writeFileSync(join(draft, "manifest.json"), JSON.stringify({schema_version: 2, mime_type: "text/html", entrypoint: "index.html", assets: ["index.html"]}));
 writeFileSync(join(draft, "index.html"), "<p>hi</p>");
-assert.match((await run(["check", "--new", draft, "--title", "Hello"])).stdout, /Hello: source passes/);
+const plainChecked = await run(["check", "--new", draft, "--title", "Hello"]);
+assert.match(plainChecked.stdout, /Hello: source passes/);
+assert.match(plainChecked.stdout, new RegExp(`No Home card yet\\. To add one, read rokku card-guide ${draft} first, then write Card\\.tsx\\.`));
 assert.deepEqual(Object.keys(last("POST /v1/agents/{agent_id}/artifacts:check").body.files), ["index.html"]);
 assert.equal(last(CHECK_NEW).body.render, true);
 mkdirSync(join(draft, ".rokku/renders"), {recursive: true});
@@ -422,6 +494,7 @@ renderViews = [{status: "pending"}, renderedView];
 const rendered = await renderRun(["check", "--new", draft]);
 assert.equal(rendered.code, 0, rendered.stderr);
 assert.equal(rendered.stdout, `${draft.split("/").at(-1)}: source passes the publication checks. Publish it with: rokku create ${draft} --note "…"
+No Home card yet. To add one, read rokku card-guide ${draft} first, then write Card.tsx.
 Rendered with the user's current theme and no data, so parts that show data are in their empty state:
   ${draft}/.rokku/renders/page_first.png
 These are browser renders, close to what the phone draws; text in the system font may wrap slightly differently there.
@@ -481,6 +554,17 @@ checkErrors = [{path: "index.html", message: "needs the theme contract"}];
 const failed = await run(["check", "--new", draft]);
 assert.equal(api.requests.filter(r => r.route === RENDER).length, pollsBeforeFailure);
 assert.equal(failed.code, 6); assert.match(failed.stderr, /needs the theme contract/);
+checkErrors = [];
+writeFileSync(join(draft, "Card.tsx"), "export default function Card() { return null; }");
+writeFileSync(join(draft, "manifest.json"), JSON.stringify({...JSON.parse(readFileSync(join(draft, "manifest.json"), "utf8")),
+  rn_source: "Card.tsx", rn_card: {sizes: ["m", "l"]}}));
+renderViews = [{...renderedView, shots: [{...shot, surface: "home_small"}, {...shot, surface: "home_large"}]}];
+const cardChecked = await renderRun(["check", "--new", draft]);
+assert.equal(cardChecked.code, 0, cardChecked.stderr);
+assert.doesNotMatch(cardChecked.stdout, /card-guide/);
+assert.match(cardChecked.stdout, /home_m_card\.png/);
+assert.match(cardChecked.stdout, /home_l_wide\.png/);
+assert.deepEqual(readdirSync(join(draft, ".rokku/renders")), ["home_l_wide.png", "home_m_card.png"]);
 
 // A source over 32 MiB is refused before anything is sent: Rokku would cut the upload off mid-way,
 // which fetch reports as a dropped connection.

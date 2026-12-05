@@ -29,6 +29,12 @@ const {run, last} = api;
 const definition = {schema_version: 2, name: "Weekly", trigger: {kind: "cron", cron: "0 9 * * 1"}, action: {kind: "start_task", title: "t", description: "d", instruction: "i"}};
 assert.match((await run(["automation", "create"], JSON.stringify(definition))).stdout, /Created "Weekly"/);
 assert.deepEqual(last("POST /v1/agents/{agent_id}/automations").body, {conversation_id: CONVERSATION, definition});
+const recurring = {schema_version: 2, name: "Twice weekly", trigger: {kind: "rrule", rrule: "FREQ=WEEKLY;BYDAY=MO,WE",
+  dtstart: "2026-12-07T08:00:00", timezone: "Asia/Shanghai"},
+action: {kind: "start_task", title: "Review", description: "Weekly review", instruction: "Summarize", notify_every_run: true}};
+assert.equal((await run(["automation", "create", "--json", JSON.stringify(recurring)])).code, 0);
+assert.deepEqual(last("POST /v1/agents/{agent_id}/automations").body, {conversation_id: CONVERSATION, definition: recurring});
+assert.match((await run(["help", "automation"])).stdout, /FREQ=WEEKLY;BYDAY=MO,WE/);
 assert.equal((await run(["automation", "create", "--json", "[1]"])).code, 64);
 assert.match((await run(["automation"])).stdout, /Nightly\s+yes\s+Every day at 07:00/);
 await run(["automation", "off", "nightly"]);
@@ -57,6 +63,53 @@ assert.deepEqual(last("POST /v1/agents/{agent_id}/tasks/{task_id}/retry").body, 
 const notFailed = await run(["task", "retry", BIG.task_id]);
 assert.equal(notFailed.code, 1); assert.match(notFailed.stderr, /only a failed task can be retried/);
 assert.equal((await run(["task", "show"])).code, 64);
+
+// Waiting returns the same task detail as show, including artifact availability.
+let waitReads = 0;
+const waitApi = await fakeApi({
+  "GET /v1/agents/{agent_id}/tasks/{task_id}": () => ++waitReads === 1
+    ? {...TASK, state: "running", error: null}
+    : {...TASK, state: "completed", error: null, result: {summary: "Done", artifacts: [{title: "Report", availability: "available"}]}, actions: []},
+});
+const waited = await waitApi.run(["task", "wait", TASK.task_id, "--timeout", "5"]);
+assert.equal(waited.code, 0, waited.stderr);
+assert.match(waited.stdout, /Result: Done/);
+assert.match(waited.stdout, /Report.*available/);
+waitApi.close();
+const pendingApi = await fakeApi({
+  "GET /v1/agents/{agent_id}/tasks/{task_id}": r => r.params.task_id === "waiting"
+    ? {...TASK, state: "waiting", waiting_reason: "Choose a size in the app", error: null}
+    : {...TASK, state: "running", error: null},
+});
+const waiting = await pendingApi.run(["task", "wait", "waiting", "--timeout", "0"]);
+assert.equal(waiting.code, 2);
+assert.equal(waiting.stdout, "Waiting for you: Choose a size in the app");
+const timedOut = await pendingApi.run(["task", "wait", "running", "--timeout", "0"]);
+assert.equal(timedOut.code, 2);
+assert.match(timedOut.stdout, /Task is still running.*rokku task wait again/);
+pendingApi.close();
+
+const taskHelp = await run(["help", "task"]);
+assert.match(taskHelp.stdout, /^rokku task\n/);
+assert.match(taskHelp.stdout, /wait <id> \[--timeout S\]/);
+assert.doesNotMatch(taskHelp.stdout, /rokku home/);
+assert.equal((await run(["task", "--help"])).stdout, taskHelp.stdout);
+assert.match((await run(["help", "unknown"])).stdout, /rokku home/);
+assert.match((await run(["task", "--bogus"])).stderr, /Run: rokku help task/);
+
+const invalidApi = await fakeApi({
+  "GET /v1/agents/{agent_id}/tasks/{task_id}": () => ({status: 422, body: {code: 1000, data: null,
+    error: {message: "Invalid input", details: {fields: [
+      {location: "body.title", message: "required"},
+      {location: "body.manifest.icon_symbol", message: "invalid symbol"},
+    ]}}}}),
+});
+const invalid = await invalidApi.run(["task", "show", TASK.task_id]);
+assert.equal(invalid.code, 1);
+assert.match(invalid.stderr, /body.title: required\nbody.manifest.icon_symbol: invalid symbol/);
+assert.match(invalid.stderr, /icon_symbol uses dots \(cloud.sun\).*Rokku.Icon uses hyphens \(cloud-sun\)/);
+assert.doesNotMatch(invalid.stderr, /GET \/v1|"fields"/);
+invalidApi.close();
 
 api.close();
 console.log("ok — automation and task commands");

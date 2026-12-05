@@ -23,6 +23,7 @@ Run `rokku whoami`. If it fails, ask the user to run `rokku login` themselves.
 - Cards: when `rokku ask` prints a card from the Rokku agent, don't answer it for the user. Tell them what it asks and where to answer: on their phone, or with the `rokku answer <id>` it names in their own terminal.
 - Memory is read-only. To have Rokku remember or forget something, use `rokku ask`.
 - Themes: rokku theme values lists every key you can change, grouped by kind, with its current value; name kinds (rokku theme values <kind>...) to see what each accepts. rokku theme set, generate and image change it the way the Rokku agent does (readability is repaired for you), and rokku theme save, apply, undo and reset manage saved themes. Images can be your own PNG, JPEG or SVG files, or ones Rokku generates with rokku theme image generate, which uses the user's Rokku credits.
+- Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, ask Rokku with rokku ask, and add --image <file> for a reference picture. Making a new avatar takes a few minutes and uses the user's Rokku credits.
 - Pass JSON on stdin with a quoted heredoc (`--file - <<'EOF'`), not inside a quoted shell string.
 - Exit codes: 2 not yet, 3 not logged in, 4 someone changed it first (read again, then redo), 5 Rokku unreachable or busy (retry later), 6 publication checks failed, 64 bad arguments.
 
@@ -58,3 +59,6 @@ Before making a Creation, run rokku guide <dir> and read .rokku/guide/: it is wh
 
 - `trigger`: `{"kind": "at", "at": "<ISO time with offset>"}`, `{"kind": "cron", "cron": "0 9 * * 1-5", "timezone": "<IANA zone>"}`, or `{"kind": "interval", "every_seconds": N, "starts_at": "<ISO time>"}`.
 - `action`: `{"kind": "emit_timer_event", "instruction": "…"}` hands the instruction to the Rokku agent when it fires; `{"kind": "start_task", "title": "…", "description": "…", "instruction": "…"}` starts a background task (the definition then needs `"schema_version": 2`).
+- rrule repeats on calendar days in the user's local time (RFC 5545), such as FREQ=WEEKLY;BYDAY=MO,WE;BYHOUR=8.
+- start_task runs a task each time. Set notify_every_run to true when the user wants every result, such as a reminder; leave it false to hear only about new results and failures.
+- To run on the user's events (from Creations or connected services) instead of a time, ask Rokku with rokku ask: event triggers need an event schema that only Rokku can look up.

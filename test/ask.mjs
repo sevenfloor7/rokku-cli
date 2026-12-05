@@ -1,5 +1,10 @@
 // rokku ask subscribes, waits for replay to finish, sends, streams the reply and ends with its run.
 import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {createServer} from "node:http";
+import {mkdtempSync, writeFileSync, truncateSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {AGENT, CONVERSATION, fakeApi} from "./fake-api.mjs";
 
 let sent, resolveSent;
@@ -7,7 +12,33 @@ const sentPromise = new Promise(done => { resolveSent = done; });
 const common = {agent_id: AGENT, conversation_id: CONVERSATION};
 const deferredCard = JSON.stringify({interaction_id: "i-7", kind: "choice_request", state: "pending", version: 1, request: {question: "?", options: []}});
 let scenario = "reply", phoneAnswered = false, opened = 0, infos = 0, refreshed = 0;
+let failureAction = "retry_later";
+const uploadSteps = [], attachmentIds = [];
+const upload = createServer(async (request, response) => {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  uploadSteps.push(["put", request.url, Buffer.concat(chunks)]);
+  response.writeHead(200).end();
+});
+await new Promise(done => upload.listen(0, "127.0.0.1", done));
 const api = await fakeApi({
+  "POST /v1/agents/{agent_id}/attachments": r => {
+    const attachment_id = randomUUID();
+    attachmentIds.push(attachment_id);
+    uploadSteps.push(["create", attachment_id]);
+    return {attachment: {attachment_id, state: "uploading"}, upload_session: {state: "available", grants: [
+      {method: "PUT", url: `http://127.0.0.1:${upload.address().port}/${attachment_id}`, offset_bytes: 0,
+        size_bytes: r.body.size_bytes, headers: []}], next_cursor: null}};
+  },
+  "POST /v1/agents/{agent_id}/attachments/{attachment_id}/upload-session": () => ({upload_session: {state: "empty"}}),
+  "POST /v1/agents/{agent_id}/attachments/{attachment_id}/complete": r => {
+    uploadSteps.push(["complete", r.params.attachment_id]);
+    return {attachment_id: r.params.attachment_id, accepted: true};
+  },
+  "GET /v1/agents/{agent_id}/attachments/{attachment_id}": r => {
+    uploadSteps.push(["ready", r.params.attachment_id]);
+    return {attachment_id: r.params.attachment_id, state: "ready"};
+  },
   "GET /v1/user/info": () => ({email: "x@example.com", agents: [{agent_id: AGENT, main_conversation_id: CONVERSATION, initial_stream_cursor: ++infos > 1 && scenario.startsWith("resync") ? "c-new" : "c-10",
     foreground_run: scenario === "resync-running" && infos > 1 ? {run_id: "r1", state: "running", trigger: "user_message"} : scenario === "busy" ? {run_id: "r0", state: "running", trigger: "user_message"} : null}]}),
   "POST /v1/auth/refresh": () => { refreshed++; return {access_token: "fresh", refresh_token: "r-new", access_expires_at: new Date(Date.now() + 86400_000).toISOString()}; },
@@ -18,7 +49,10 @@ const api = await fakeApi({
       content: [{type: "text", payload: {text: "Recovered."}}]}}], next_after_message_seq: null};
   },
   "POST /v1/agents/{agent_id}/conversations/{conversation_id}/messages": r => { sent = r; resolveSent(); return {...common, message_id: "u1", message_seq: 41, status: "accepted"}; },
-  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/messages/{message_id}": r => ({...common, delivery: {message: {message_id: r.params.message_id, message_seq: 44, role: "assistant",
+  "GET /v1/agents/{agent_id}/conversations/{conversation_id}/messages/{message_id}": r => scenario === "failed-action" && r.params.message_id === "u1"
+    ? {...common, delivery: {message: {message_id: "u1", message_seq: 41, role: "user", content: [],
+      processing_error: {summary: "Unavailable", next_action: failureAction}}}}
+    : ({...common, delivery: {message: {message_id: r.params.message_id, message_seq: 44, role: "assistant",
     content: [{id: "c", type: "interaction_ref", payload: {interaction_id: "i-7"}, fallback_text: "Allow Notion to edit pages?"}]}}}),
   "GET /v1/agents/{agent_id}/conversations/{conversation_id}/interactions/{interaction_id}": r => r.params.interaction_id === "i-image" ? {interaction_id: "i-image", kind: "choice_request", state: "pending", request: {display: "image_row", options: []}}
     : r.params.interaction_id === "i-phone"
@@ -97,6 +131,29 @@ const api = await fakeApi({
       frame({kind: "run.status_changed", run_id: "r3", state: "completed", trigger: null});
       return;
     }
+    if (scenario === "followups") {
+      frame({kind: "run.status_changed", run_id: "r10", state: "running", trigger: "user_message"});
+      frame({kind: "run.activity_changed", run_id: "other", revision: 1, activity: "memory"});
+      for (const [i, activity] of ["memory", "web", "files", "connector", "device", "artifact", "task_start", "schedule", "settings", "working"].entries())
+        frame({kind: "run.activity_changed", run_id: "r10", revision: i + 1, activity});
+      frame({kind: "run.activity_changed", run_id: "r10", revision: 2, activity: "web"});
+      frame({kind: "run.activity_changed", run_id: "r10", revision: 11, activity: "unknown"});
+      frame({kind: "message.created", delivery: {message: {message_id: "follow", message_seq: 42, role: "assistant", run_id: "r10",
+        content: [{type: "text", payload: {text: "I started the report."}},
+          {id: "task", type: "task_ref", fallback_text: "Task: Report", payload: {task_id: "task-42"}}], link_previews: []}}});
+      frame({kind: "message.link_previews", message_id: "follow", link_previews: [
+        {status: "ok", title: "Example", domain: "example.com", url: "https://example.com/x"},
+        {status: "domain_only", title: "Hidden", domain: "bad.test", url: "https://bad.test"}]});
+      frame({kind: "run.status_changed", run_id: "r10", state: "completed", trigger: "user_message"});
+      return;
+    }
+    if (scenario === "failed-action") {
+      frame({kind: "run.status_changed", run_id: "r11", state: "running", trigger: "user_message"});
+      frame({kind: "message.created", delivery: {message: {message_id: "failed", message_seq: 42, role: "assistant", run_id: "r11",
+        content: []}}});
+      frame({kind: "run.status_changed", run_id: "r11", state: "failed", trigger: "user_message"});
+      return;
+    }
     if (scenario === "restart") {
       frame({kind: "run.status_changed", run_id: "r2", state: "running", trigger: "user_message"});
       frame({kind: "assistant.text_delta", message_id: "b1", revision: 1, sequence: 1, block_id: "t", text_delta: "Two changes. "});
@@ -171,6 +228,77 @@ const split = await api.run(["ask", "which creations?"]);
 assert.equal(split.code, 0, split.stderr);
 assert.equal(split.stdout, "Three creations.\n\nEverything was today:\n\n- A\n- B\n\nWant me to check?", "a reply split into messages after streaming prints once");
 
+scenario = "followups";
+const followups = await api.run(["ask", "make a report"]);
+assert.equal(followups.code, 0, followups.stderr);
+assert.match(followups.stdout, /I started the report\.\n\[Task: Report\]\nFollow this task with: rokku task wait task-42/);
+assert.match(followups.stdout, /↳ Example — example.com https:\/\/example.com\/x/);
+assert.doesNotMatch(followups.stdout, /Hidden|Rokku is/);
+for (const phrase of ["checking its memory", "searching the web", "reading files", "using a connected service", "using your phone",
+  "working on a Creation", "starting a task", "setting up a schedule", "changing settings", "working"])
+  assert.match(followups.stderr, new RegExp(`rokku: Rokku is ${phrase}…`));
+assert.equal(followups.stderr.match(/rokku: Rokku is searching the web…/g)?.length, 1);
+assert.doesNotMatch(followups.stderr, /unknown/);
+
+scenario = "failed-action";
+const failedAction = await api.run(["ask", "retry me"]);
+assert.equal(failedAction.code, 1);
+assert.match(failedAction.stderr, /rokku: the reply failed\. Try again in a little while\./);
+failureAction = "none";
+assert.match((await api.run(["ask", "retry me"])).stderr, /rokku: the reply failed$/);
+failureAction = "mystery";
+assert.match((await api.run(["ask", "retry me"])).stderr, /rokku: the reply failed$/);
+for (const [action, phrase] of Object.entries({
+  reconnect_key: "Your model Key needs reconnecting: rokku key list",
+  top_up_provider: "Top up your model provider's balance, then try again.",
+  switch_model: "Switch to another model: rokku model", retry: "Try again.",
+  shorten_request: "Shorten the message and try again.",
+  check_result: "Check what was already done before trying again: rokku chat",
+  reconnect_service: "Reconnect the service: rokku connector list", ask_again: "Ask again.",
+  buy_credits: "Your Rokku credits have run out: rokku billing",
+  wait_for_reset: "Wait for the usage limit to reset.", see_task_card: "See the task: rokku task list",
+})) {
+  failureAction = action;
+  assert.ok((await api.run(["ask", "retry me"])).stderr.endsWith(`rokku: the reply failed. ${phrase}`));
+}
+
+const imageDir = mkdtempSync(join(tmpdir(), "rokku-ask-image-"));
+const png = join(imageDir, "photo.png"), jpeg = join(imageDir, "photo.jpg"), text = join(imageDir, "bad.txt");
+const pngBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+const jpegBytes = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==", "base64");
+writeFileSync(png, pngBytes);
+writeFileSync(jpeg, jpegBytes);
+writeFileSync(text, "not an image");
+const beforeUploads = api.requests.length;
+const invalidImage = await api.run(["ask", "look", "--image", text, "--no-wait"]);
+assert.equal(invalidImage.code, 64);
+assert.match(invalidImage.stderr, /bad\.txt: .*50 MB/);
+assert.equal(api.requests.length, beforeUploads);
+const missingImage = await api.run(["ask", "look", "--image", join(imageDir, "missing.png"), "--no-wait"]);
+assert.equal(missingImage.code, 64);
+assert.match(missingImage.stderr, /missing\.png: /);
+assert.equal(api.requests.length, beforeUploads);
+const wrongBytes = join(imageDir, "wrong.png");
+writeFileSync(wrongBytes, "not a PNG");
+assert.equal((await api.run(["ask", "look", "--image", wrongBytes, "--no-wait"])).code, 64);
+assert.equal((await api.run(["ask", "look", ...Array.from({length: 5}, () => ["--image", png]).flat(), "--no-wait"])).code, 64);
+assert.equal(api.requests.length, beforeUploads);
+const oversized = join(imageDir, "large.png");
+writeFileSync(oversized, ""); truncateSync(oversized, 50 * 2**20 + 1);
+assert.equal((await api.run(["ask", "look", "--image", oversized, "--no-wait"])).code, 64);
+assert.equal(api.requests.length, beforeUploads);
+const pictured = await api.run(["ask", "look", "--image", png, "--image", jpeg, "--no-wait"]);
+assert.equal(pictured.code, 0, pictured.stderr);
+assert.deepEqual(uploadSteps.map(step => step[0]), ["create", "put", "complete", "ready", "create", "put", "complete", "ready"]);
+assert.deepEqual(sent.body.content.slice(1).map(block => block.payload.source), attachmentIds.map(attachment_id => ({kind: "attachment", attachment_id})));
+assert.deepEqual(sent.body.content.map(block => block.type), ["text", "image", "image"]);
+assert.deepEqual(api.requests.filter(r => r.route === "POST /v1/agents/{agent_id}/attachments").map(r => r.body), [
+  {filename: "photo.png", size_bytes: pngBytes.length, declared_mime_type: "image/png"},
+  {filename: "photo.jpg", size_bytes: jpegBytes.length, declared_mime_type: "image/jpeg"},
+]);
+assert.ok(api.requests.filter(r => r.route.includes("/attachments") && r.route.startsWith("POST ")).every(r => r.headers["idempotency-key"]));
+assert.deepEqual(uploadSteps.filter(step => step[0] === "put").map(step => step[2]), [pngBytes, jpegBytes]);
+
 scenario = "drop"; phoneAnswered = false;
 const drop = await api.run(["ask", "add lunch"]);
 assert.equal(drop.code, 0, drop.stderr);
@@ -226,5 +354,6 @@ for (const regression of ["resync", "resync-running", "upgrade", "token-401", "i
   }
 }
 
+upload.closeAllConnections(); upload.close();
 api.close();
 console.log("ok — rokku ask streams the reply to its own message and ends with its run");

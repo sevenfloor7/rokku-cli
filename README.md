@@ -25,6 +25,8 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 | Chat, memory and account | Read, search and delete chat messages; read what Rokku remembers (read-only); see your plan and credits; export your account |
 | Your Rokku agent | `rokku ask` sends a message and streams the reply. Use it for anything without a direct command, including things that run on your phone (calendar, reminders, photos and so on); when your phone needs to confirm, the card shows up there |
 
+Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, ask Rokku with rokku ask, and add --image <file> for a reference picture. Making a new avatar takes a few minutes and uses the user's Rokku credits.
+
 When you change a Creation from your laptop, your Rokku agent can see it: each version keeps a short note about what changed, and Home changes are recorded too. On your phone you can ask "what did I just change on my computer?"
 
 ## Install
@@ -106,7 +108,7 @@ Run `rokku help` for every command and flag.
 
 ```
 rokku login | logout | whoami | mcp
-rokku ask "text" | --file f [--no-wait] [--timeout S]    message your Rokku agent as you; streams its reply
+rokku ask "text" | --file f [--image <file>]... [--no-wait] [--timeout S]    message your Rokku agent as you; streams its reply
 rokku answer <card id>                                   answer a card from your Rokku agent, in a terminal
 rokku chat [--last 6] [--full] [--ids]                   read your Rokku agent's latest replies
 rokku chat search <text> | delete <message id>...        search your chat; delete messages (you run it yourself)
@@ -127,14 +129,14 @@ rokku secret list | set NAME --host HOST --creation C | delete NAME   keys a cre
 rokku data list|get|put|patch|delete|import|wait|watch <creation> <collection> …
 rokku call <creation> <METHOD> <path> [--json '{…}']     raw request to the creation's backend
 
-rokku home [list | add | size | move | version | remove]
+rokku home [list | add --size s|m|l | size | move --after <other>|--before <other> | version | remove]   s icon; m card; l wide card
 rokku theme [show [--tokens] | list | save | apply | undo | reset | delete]
 rokku theme values [<kind>...]
 rokku theme set <key>=<value>... [--reset k1,k2] | --file <changes.json|->
 rokku theme generate --accent #RRGGBB --neutral pure|warm|cool|tinted [--tinted-background] [--contrast high]
 rokku theme image [list | add <file> [--label L] | generate <prompt> --kind subject|background [--label L] [--aspect-ratio R] [--colors #RRGGBB,...] | remove <id>]
 rokku automation [list | show | create | edit | on | off | delete | fires]
-rokku task [list | show | message | cancel | retry]
+rokku task [list | show | wait <id> [--timeout S] | message | cancel | retry]
 rokku connector [list | catalog | connect | remove | allow | events | stop-event]
 rokku key [list | providers | add | label | rotate | remove | models]
 rokku model [show | use | default | mode | usage]        the model Rokku runs on
@@ -169,7 +171,7 @@ The CLI itself and your coding agent's own usage don't count toward Rokku. Work 
 - **Behind a proxy.** The CLI follows `HTTPS_PROXY` / `HTTP_PROXY` on Node 24.14+ and 25.4+. On Node 22.21+ and 24.0–24.13, also set `NODE_USE_ENV_PROXY=1`. Older Node can't use a proxy, and the CLI says so when Rokku is unreachable.
 - **Push says the Creation changed.** Someone (or your Rokku agent) published a newer version. Run `rokku pull` again and redo your change on top.
 
-Exit codes for scripts: 0 ok, 1 error, 2 not yet (`data wait` / `data watch --once`), 3 not logged in, 4 conflict (someone changed it first), 5 Rokku unreachable or busy (retry later), 6 publication checks failed, 64 bad arguments.
+Exit codes for scripts: 0 ok, 1 error, 2 not yet (`data wait` / `data watch --once` / `task wait`), 3 not logged in, 4 conflict (someone changed it first), 5 Rokku unreachable or busy (retry later), 6 publication checks failed, 64 bad arguments.
 
 ## Contributing
 
