@@ -27,6 +27,8 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 
 Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, ask Rokku with rokku ask, and add --image <file> for a reference picture. Making a new avatar takes a few minutes and uses the user's Rokku credits.
 
+Changing the theme leaves your saved themes as they were. Give the changed theme a name with --name. rokku theme save keeps it: under the name of the saved theme it came from, it updates that one; under a new name, it saves a new one.
+
 When you change a Creation from your laptop, your Rokku agent can see it: each version keeps a short note about what changed, and Home changes are recorded too. On your phone you can ask "what did I just change on my computer?"
 
 ## Install
@@ -132,8 +134,8 @@ rokku call <creation> <METHOD> <path> [--json '{…}']     raw request to the cr
 rokku home [list | add --size s|m|l | size | move --after <other>|--before <other> | version | remove]   s icon; m card; l wide card
 rokku theme [show [--tokens] | list | save | apply | undo | reset | delete]
 rokku theme values [<kind>...]
-rokku theme set <key>=<value>... [--reset k1,k2] | --file <changes.json|->
-rokku theme generate --accent #RRGGBB --neutral pure|warm|cool|tinted [--tinted-background] [--contrast high]
+rokku theme set <key>=<value>... [--reset k1,k2] [--name <name>] | --file <changes.json|-> [--name <name>]
+rokku theme generate --accent #RRGGBB --neutral pure|warm|cool|tinted [--tinted-background] [--contrast high] [--name <name>]
 rokku theme image [list | add <file> [--label L] | generate <prompt> --kind subject|background [--label L] [--aspect-ratio R] [--colors #RRGGBB,...] | remove <id>]
 rokku automation [list | show | create | edit | on | off | delete | fires]
 rokku task [list | show | wait <id> [--timeout S] | message | cancel | retry]
