@@ -221,7 +221,7 @@ assert.equal(absentNeighbor.code, 1);
 assert.match(absentNeighbor.stderr, /Missing is not on your Home/);
 const selfNeighbor = await run(["home", "move", "Ping", "--before", "Ping"]);
 assert.equal(selfNeighbor.code, 1);
-assert.match(selfNeighbor.stderr, /Pick another creation to move it next to\./);
+assert.match(selfNeighbor.stderr, /Pick another Creation to move it next to\./);
 const iconSize = await run(["home", "size", "Ping", "s"]);
 assert.equal(iconSize.code, 0, iconSize.stderr);
 assert.match(iconSize.stdout, /Size s shows only the icon\. Use m or l to show the card\./);
