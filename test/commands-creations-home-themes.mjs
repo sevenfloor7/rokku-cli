@@ -50,6 +50,7 @@ const api = await fakeApi({
   "GET /v1/home-card-guide": () => guide,
   "GET /v1/artifact-guide": () => artifactGuide,
   "GET /v1/design-tokens/current/facts": () => factsResult,
+  "GET /v1/design-tokens/current/values": () => ({revision: 11, values: {color: {"semantic/colors/color.text.primary/light": "theme900"}}, edited: []}),
   "POST /v1/design-tokens/current/apply": () => themeConflict
     ? {status: themeConflict === "body" ? 200 : 409, body: {code: 3001, data: null, error: {message: "Conflict", details: {reason: "version_conflict", revision: 13, system_version: 2, value_kinds_version: "vk2"}}}}
     : themeResult,
@@ -205,6 +206,12 @@ assert.equal(missing.code, 1); assert.match(missing.stderr, /No theme is called 
 assert.equal((await run(["theme", "delete", "Calm"])).code, 64);
 await run(["theme", "delete", "Calm", "--yes"]);
 assert.equal(last("DELETE /v1/design-token-themes/{theme_id}").params.theme_id, themes[0].theme_id);
+const values = await run(["theme", "values", "Background", "Color"]);
+assert.equal(values.code, 0, values.stderr);
+assert.equal(JSON.parse(values.stdout).values.color["semantic/colors/color.text.primary/light"], "theme900");
+assert.equal(last("GET /v1/design-tokens/current/values").search, "?value_kinds=Background&value_kinds=Color");
+await run(["theme", "values"]);
+assert.equal(last("GET /v1/design-tokens/current/values").search, "");
 const set = await run(["theme", "set", "semantic/color/accent=#FF6600", 'references/x={"kind":"image","image":"asset-1"}', "--reset", "semantic/color/old"]);
 assert.equal(set.code, 0, set.stderr);
 assert.deepEqual(last("POST /v1/design-tokens/current/apply").body, {expected_revision: 11, expected_system_version: 2,
@@ -229,7 +236,7 @@ assert.deepEqual(last("POST /v1/design-tokens/current/generate").body, {expected
 themeConflict = true;
 const conflict = await run(["theme", "set", "semantic/color/accent=#abc"]);
 assert.equal(conflict.code, 4);
-assert.equal(conflict.stderr, "rokku: The theme changed since you read it (now revision 13). Read it again with rokku theme show --tokens, then retry.");
+assert.equal(conflict.stderr, "rokku: The theme changed since you read it (now revision 13). Read it again with rokku theme values, then retry.");
 themeConflict = "body";
 assert.equal((await run(["theme", "set", "semantic/color/accent=#abc"])).code, 4);
 themeConflict = false;

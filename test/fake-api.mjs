@@ -1,5 +1,5 @@
 // A fake Rokku API for command tests: a logged-in config, one agent, and per-route handlers.
-// Every request is recorded as {route, params, query, body, headers}, where route is the OpenAPI
+// Every request is recorded as {route, params, query, search, body, headers}, where route is the OpenAPI
 // "METHOD /path/{param}" key, so tests check what the CLI sent against the real route table.
 import {execFile} from "node:child_process";
 import {randomUUID} from "node:crypto";
@@ -33,7 +33,7 @@ export async function fakeApi(handlers) {
     const send = (status, body) => { response.writeHead(status, {"Content-Type": "application/json"}); response.end(JSON.stringify(body)); };
     if (!match) return send(404, {code: 1002, data: null, error: {message: `no public route ${request.method} ${url.pathname}`}});
     const entry = {route: match.t.key, params: Object.fromEntries(match.t.names.map((name, i) => [name, decodeURIComponent(match.m[i + 1])])),
-      query: Object.fromEntries(url.searchParams), body: raw ? JSON.parse(raw) : undefined, headers: request.headers};
+      query: Object.fromEntries(url.searchParams), search: url.search, body: raw ? JSON.parse(raw) : undefined, headers: request.headers};
     requests.push(entry);
     if (ROUTES[entry.route].idempotencyKey && !request.headers["idempotency-key"]) return send(400, {code: 1000, data: null, error: {message: "Idempotency-Key required"}});
     const handler = handlers[entry.route];
