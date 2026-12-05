@@ -22,14 +22,16 @@ Rokku 是 iPhone 上的个人 AI 助手。装上这个 CLI 后，电脑上的编
 | --- | --- |
 | 作品 | 新建；拉取源码、检查、推送新版本；看版本历史、回滚到旧版本；放进回收站和恢复；公开链接；用量 |
 | 作品数据 | 读写作品里存的数据，等待或监听数据变化 |
-| 首页 | 放上、拿下、排序、改尺寸 |
+| 首页 | 放上、拿下、排序、改尺寸；`s` 只显示图标，`m` 显示卡片，`l` 显示宽卡片；`home move --after/--before` 可相对其他作品排序 |
 | 主题 | 查看、保存、应用、切换、撤销 |
 | 主题编辑 | `rokku theme values`、`rokku theme set`、`rokku theme generate`、`rokku theme image`、`rokku theme image generate` |
 | 作品说明 | `rokku guide [<dir>]` |
-| 定时任务和任务 | 新建、修改、暂停、删除定时任务；查看任务、追加消息、取消任务 |
+| 定时任务和任务 | 新建、修改、暂停、删除定时任务；查看任务、`rokku task wait <id> [--timeout S]` 等待任务、追加消息、取消任务 |
 | 连接器和 Key | 连接第三方服务（OAuth 在浏览器里完成）；删除连接；查看和停掉作品收到的连接器事件；添加自带的模型 Key；切换 Rokku 用的模型或模式；查看 Key 的余额 |
 | 聊天、记忆和账户 | 读、搜索、删除聊天消息；只读查看 Rokku 记住的内容；查看套餐和额度；导出账号 |
 | 你的 Rokku Agent | `rokku ask` 发消息并实时显示回复。没有直接命令的事都能交给它，包括在手机上才能做的事（日历、提醒、照片等）；需要你确认时，卡片会出现在手机上 |
+
+Rokku 的形象（头像）不属于主题：主题只管 App 的样子，任何主题项（包括 Character）都换不了头像。要换头像，用 rokku ask 跟 Rokku 说，可以加 --image <文件> 附参考图；生成新头像要几分钟，会用掉 Rokku 额度。
 
 在电脑上改了作品，你的 Rokku Agent 也会知道：每个版本都附一句改动说明，首页的变化也会记下来。在手机上问它「我刚才在电脑上改了什么？」就能得到回答。
 
@@ -106,7 +108,7 @@ rokku home add "Reading List" --size m            # 放上首页
 rokku ask "晚上把主题调得暖一点"                    # 交给 Rokku Agent 去办
 ```
 
-运行 `rokku help` 查看全部命令和参数。完整的命令清单见[英文说明](README.md#commands)。
+运行 `rokku help` 查看全部命令和参数，或运行 `rokku help task` 查看单个命令。`rokku ask --image <file>` 可随消息发送图片，最多 4 张。完整的命令清单见[英文说明](README.md#commands)。
 
 `<creation>` 可以是作品 id 或标题。读取时可以只写标题的一部分；写入时必须写完整标题，这样作品改名后，不会把数据写错到别的作品里。
 

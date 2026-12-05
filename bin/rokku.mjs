@@ -70,8 +70,13 @@ ${Object.values(COMMANDS).map(command => `  ${command.usage}`).join("\n")}
 <creation> is an id or a title (reads also accept part of a title; writes need the exact title).
 Records print as their fields plus "id". put replaces a record; patch merges fields.
 --file - reads stdin. API defaults to ${DEFAULT_API} (override with --api on login, or ROKKU_API).
-Exit codes: 0 ok, 1 error, 2 not yet (data wait/watch), 3 not logged in, 4 conflict (someone changed it first),
+Exit codes: 0 ok, 1 error, 2 not yet (data/task wait, data watch), 3 not logged in, 4 conflict (someone changed it first),
 5 Rokku unreachable or busy (retry later), 6 publication checks failed, 64 bad arguments.`;
+function commandHelp(command) {
+  const lines = COMMANDS[command] ? [`  ${COMMANDS[command].usage}`] :
+    HELP.split("\n").filter(line => line.trim().startsWith(`rokku ${command} `) || line.trim() === `rokku ${command}`);
+  return lines.length ? `rokku ${command}\n${lines.join("\n")}${command === "theme" ? "\nRokku's avatar is not part of the theme: to change it, use rokku ask (with --image <file> for a reference)." : ""}` : HELP;
+}
 
 async function login(flags) {
   const config = readConfig();
@@ -215,15 +220,16 @@ function checkFlags(command, flags) {
   if (!lines.length) return;
   const known = new Set([...COMMON_FLAGS, ...lines.flatMap(line => [...line.matchAll(/--([a-z][a-z-]*)/g)].map(match => match[1]))]);
   const unknown = Object.keys(flags).filter(name => !known.has(name));
-  if (unknown.length) usage(`rokku ${command} has no ${unknown.map(name => `--${name}`).join(", ")}. Run: rokku help`);
+  if (unknown.length) usage(`rokku ${command} has no ${unknown.map(name => `--${name}`).join(", ")}. Run: rokku help ${command}`);
 }
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
-  if (!command || command === "help" || command === "--help") return print(HELP);
+  if (!command || command === "--help") return print(HELP);
+  if (command === "help") return print(rest[0] ? commandHelp(rest[0]) : HELP);
   // `say` takes its text verbatim, even if it starts with "--".
   const {positional, flags, missing = []} = command === "say" && rest[0] !== "--file" ? {positional: rest, flags: {}} : parseFlags(rest);
-  if (flags.help) return print(HELP);
+  if (flags.help) return print(commandHelp(command));
   // An unknown flag is reported as unknown even when it is the last argument.
   checkFlags(command, {...flags, ...Object.fromEntries(missing.map(key => [key, true]))});
   if (missing.length) usage(`--${missing[0]} needs a value`);
