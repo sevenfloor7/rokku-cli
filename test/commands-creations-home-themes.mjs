@@ -46,6 +46,10 @@ const upload = createServer(async (request, response) => {
 });
 await new Promise(done => upload.listen(0, "127.0.0.1", done));
 const attachmentId = randomUUID();
+let generationPolls = 0, generationOutcome = "succeeded";
+const generationReply = () => ++generationPolls < 2 ? {id: "gen-1", state: "running", failure: null, asset: null}
+  : generationOutcome === "succeeded" ? {id: "gen-1", state: "succeeded", failure: null, asset: themeAssets[0]}
+  : {id: "gen-1", state: "failed", failure: "credit_exhausted", asset: null};
 const api = await fakeApi({
   "GET /v1/home-card-guide": () => guide,
   "GET /v1/artifact-guide": () => artifactGuide,
@@ -57,6 +61,8 @@ const api = await fakeApi({
   "POST /v1/design-tokens/current/generate": () => themeResult,
   "GET /v1/theme-assets": () => themeAssets,
   "POST /v1/theme-assets": () => themeAssets[0],
+  "POST /v1/theme-assets:generate": () => ({id: "gen-1", state: "queued", failure: null, asset: null}),
+  "GET /v1/theme-assets/generations/{generation_id}": request => generationReply(request),
   "DELETE /v1/theme-assets/{asset_id}": () => ({noContent: true}),
   "POST /v1/agents/{agent_id}/attachments": r => ({attachment: {attachment_id: attachmentId, state: "uploading"}, upload_session: {
     state: "available", grants: [{part_number: 1, offset_bytes: 0, size_bytes: r.body.size_bytes, method: "PUT",
@@ -252,6 +258,22 @@ assert.deepEqual(uploaded, png);
 assert.equal(last("POST /v1/agents/{agent_id}/attachments/{attachment_id}/complete").body.size_bytes, png.length);
 assert.deepEqual(last("POST /v1/theme-assets").body, {label: "portrait", attachment_id: attachmentId});
 assert.equal((await run(["theme", "image", "add", changesFile])).code, 64);
+const generated = await run(["theme", "image", "generate", "a", "sleeping", "cat", "--kind", "subject", "--colors", "#112233, #445566"]);
+assert.equal(generated.code, 0, generated.stderr);
+assert.match(generated.stdout, /^Added ".*" to your theme images \(/);
+const generateCall = last("POST /v1/theme-assets:generate");
+assert.deepEqual(generateCall.body, {label: "a sleeping cat", prompt: "a sleeping cat", kind: "subject", exact_colors: ["#112233", "#445566"]});
+assert.ok(generateCall.headers["idempotency-key"]);
+await run(["theme", "image", "generate", "dusk sky", "--kind", "background", "--label", "Dusk", "--aspect-ratio", "9:16"]);
+assert.deepEqual(last("POST /v1/theme-assets:generate").body, {label: "Dusk", prompt: "dusk sky", kind: "background", aspect_ratio: "9:16"});
+assert.equal(last("GET /v1/theme-assets/generations/{generation_id}").params.generation_id, "gen-1");
+generationPolls = 0; generationOutcome = "failed";
+const failedGeneration = await run(["theme", "image", "generate", "a cat", "--kind", "subject"]);
+assert.equal(failedGeneration.code, 1);
+assert.equal(failedGeneration.stderr.trim(), "rokku: The image could not be generated (credit_exhausted).");
+assert.equal((await run(["theme", "image", "generate", "a cat"])).code, 64);
+assert.equal((await run(["theme", "image", "generate", "--kind", "subject"])).code, 64);
+
 assert.equal((await run(["theme", "image", "remove", "asset-1"])).code, 64);
 assert.equal(last("DELETE /v1/theme-assets/{asset_id}"), undefined);
 assert.equal((await run(["theme", "image", "remove", "asset-1", "--yes"])).code, 0);
