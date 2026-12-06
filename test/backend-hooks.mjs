@@ -76,12 +76,21 @@ test("avatar default count omitted, completed with no candidates", async () => {
 
 for (const args of [["use", "pick-me"], ["use", "--describe", "cat"], ["wait", "selected"]]) test(`avatar ${args.join(" ")}`, async () => {
   const task = {task_id: "selected", state: "completed", operation: "select", avatar_version: 9};
-  await withApi({[CREATE]: () => task, [TASK]: () => task}, async a => {
+  await withApi({[CREATE]: () => task, [TASK]: () => task, [AVATAR]: () => ({avatar: {source: "generated", version: 8}})}, async a => {
     const result = await a.run(["avatar", ...args]); success(result);
     if (args[0] === "use") assert.equal(result.stdout.split("\n")[1], "Task selected started. Stopping this command won't stop the task; to cancel it, run: rokku task cancel selected");
     else assert.doesNotMatch(result.stdout, /Stopping this command won't/);
     assert.ok(result.stdout.endsWith("Rokku's new avatar is live (version 9). Rokku sees it from its next reply."));
     if (args[0] === "use") assert.deepEqual(a.last(CREATE).body, args[1] === "pick-me" ? {operation: "select", candidate_id: "pick-me"} : {operation: "select", description: "cat"});
+  });
+});
+
+test("avatar use of the candidate that is already the avatar changes nothing", async () => {
+  const task = {task_id: "same", state: "completed", operation: "select", avatar_version: 9};
+  await withApi({[CREATE]: () => task, [AVATAR]: () => ({avatar: {source: "generated", version: 9}})}, async a => {
+    const result = await a.run(["avatar", "use", "pick-me"]); success(result);
+    assert.match(result.stdout, /^Making that candidate Rokku's avatar\. If it hasn't been Rokku's avatar before, animating it takes a few minutes and uses Rokku credits\./);
+    assert.ok(result.stdout.endsWith("That candidate is already Rokku's avatar (version 9); nothing changed."));
   });
 });
 
