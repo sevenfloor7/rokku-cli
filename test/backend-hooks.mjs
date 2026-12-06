@@ -5,7 +5,9 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {createServer} from "node:http";
+import {deflateSync, inflateSync} from "node:zlib";
 import {fakeApi} from "./fake-api.mjs";
+import {envelope} from "../lib/core.mjs";
 
 const AVATAR = "GET /v1/agents/{agent_id}/avatar";
 const CREATE = "POST /v1/agents/{agent_id}/avatar/tasks";
@@ -32,6 +34,271 @@ async function withApi(handlers, fn) {
   try { await fn(api); } finally { api.close(); }
 }
 const success = result => assert.equal(result.code, 0, result.stderr);
+
+const UPLOAD = "POST /v1/agents/{agent_id}/avatar/uploads";
+const uploadStates = {idle: 6, thinking: 6, working: 6, blocked: 6, hello: 4};
+const uploaded = {task_id: "uploaded", operation: "upload", state: "completed", avatar_version: 12, candidates: [], failure: null};
+const uploadUsage = "Usage: rokku avatar upload <folder | picture.png> [--name <name>] [--style illustration|pixel|grid]";
+const uploadHelp = `Making an avatar takes a few minutes and uses the user's Rokku credits. upload publishes pictures you already have, at once and for free. Give it either:
+- a folder, as rokku avatar show --save writes it: base.png plus the strips idle.png, thinking.png, working.png and blocked.png (6 frames each) and hello.png (4 frames), frames 288×288 side by side; or
+- one 288×288 picture, used for every frame.
+Every picture is an RGBA PNG with a transparent background, leaving 8 px clear at the top and 6 px at each side.
+--style says how the App scales the frames: illustration (the default) smooths them, pixel and grid keep hard pixel edges; it doesn't redraw anything. --name is stored with the avatar's files and doesn't rename Rokku.
+To go back to the default look, ask Rokku with rokku ask.`;
+const tooLargeMessage = "The pictures add up to more than 16 MB; make them smaller.";
+const marginMessage = "keep the top 8 px and 6 px at each side fully transparent (half-body framing).";
+const rgbaMessage = file => `${file} must be an RGBA PNG (8 bits per channel, not interlaced).`;
+const cornerMessage = file => `${file} needs a transparent background: its four corners must be fully transparent.`;
+
+// Independent fixtures exercise decoding, including filters and split IDAT chunks.
+function pngChunk(type, data) {
+  const chunk = Buffer.alloc(data.length + 12);
+  chunk.writeUInt32BE(data.length); chunk.write(type, 4); data.copy(chunk, 8);
+  let crc = 0xffffffff;
+  for (const byte of chunk.subarray(4, -4)) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  chunk.writeUInt32BE((crc ^ 0xffffffff) >>> 0, chunk.length - 4);
+  return chunk;
+}
+function fixturePng(width = 288, height = 288, {pixels = Buffer.alloc(width * height * 4), depth = 8, colour = 6, interlace = 0, filters = [0], padding = 0} = {}) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width); header.writeUInt32BE(height, 4);
+  header[8] = depth; header[9] = colour; header[12] = interlace;
+  const stride = width * 4, rows = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const filter = filters[y % filters.length]; rows[y * (stride + 1)] = filter;
+    for (let x = 0; x < stride; x++) {
+      const left = x >= 4 ? pixels[y * stride + x - 4] : 0;
+      const up = y ? pixels[(y - 1) * stride + x] : 0;
+      const corner = y && x >= 4 ? pixels[(y - 1) * stride + x - 4] : 0;
+      const distances = [Math.abs(up - corner), Math.abs(left - corner), Math.abs(left + up - 2 * corner)];
+      const paeth = [left, up, corner][distances.indexOf(Math.min(...distances))];
+      rows[y * (stride + 1) + x + 1] = pixels[y * stride + x] - [0, left, up, Math.floor((left + up) / 2), paeth][filter];
+    }
+  }
+  const compressed = deflateSync(rows), middle = Math.floor(compressed.length / 2);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), pngChunk("IHDR", header),
+    ...(padding ? [pngChunk("tEXt", Buffer.alloc(padding))] : []),
+    pngChunk("IDAT", compressed.subarray(0, middle)), pngChunk("IDAT", compressed.subarray(middle)), pngChunk("IEND", Buffer.alloc(0))]);
+}
+function uploadFolder() {
+  const dir = temp(), files = {base: fixturePng(), ...Object.fromEntries(Object.entries(uploadStates).map(([state, count]) => [state, fixturePng(count * 288)]))};
+  for (const [asset, bytes] of Object.entries(files)) writeFileSync(join(dir, `${asset}.png`), bytes);
+  return {dir, files};
+}
+
+test("PNG round-trip preserves pixels and writes filter 0 with valid CRCs", async () => {
+  const {readPng, writePng} = await import("../lib/png.mjs");
+  const pixels = Buffer.from(Array.from({length: 9 * 7 * 4}, (_, i) => (i * 73 + Math.floor(i / 7)) % 256));
+  const bytes = writePng({width: 9, height: 7, pixels});
+  assert.deepEqual(readPng(bytes), {width: 9, height: 7, pixels});
+  const idat = [];
+  for (let offset = 8; offset < bytes.length;) {
+    const size = bytes.readUInt32BE(offset), type = bytes.toString("ascii", offset + 4, offset + 8);
+    const chunk = bytes.subarray(offset, offset + size + 12), data = chunk.subarray(8, -4);
+    assert.deepEqual(chunk, pngChunk(type, data));
+    if (type === "IDAT") idat.push(data);
+    offset += size + 12;
+  }
+  const rows = inflateSync(Buffer.concat(idat));
+  for (let y = 0; y < 7; y++) {
+    assert.equal(rows[y * 37], 0);
+    assert.deepEqual(rows.subarray(y * 37 + 1, (y + 1) * 37), pixels.subarray(y * 36, (y + 1) * 36));
+  }
+});
+
+test("PNG reader undoes all five filters and joins IDAT chunks", async () => {
+  const {readPng} = await import("../lib/png.mjs");
+  const pixels = Buffer.from(Array.from({length: 13 * 10 * 4}, (_, i) => (i * 53 + Math.floor(i / 11)) % 256));
+  for (const filter of [0, 1, 2, 3, 4]) assert.deepEqual(readPng(fixturePng(13, 10, {pixels, filters: [filter]})), {width: 13, height: 10, pixels});
+});
+
+test("avatar upload folder preserves original bytes and optional name/style", async () => {
+  const {dir, files} = uploadFolder();
+  await withApi({[UPLOAD]: () => uploaded}, async a => {
+    for (const flags of [[], ["--name", "Xiaoke"], ["--style", "pixel"], ["--name", "Xiaoke", "--style", "illustration"], ["--style", "grid"]]) {
+      const result = await a.run(["avatar", "upload", dir, ...flags]); success(result);
+      assert.equal(result.stdout, "Rokku's new avatar is live (version 12); no credits used. Rokku sees it from its next reply.");
+      assert.deepEqual(a.last(UPLOAD).body, {base: files.base.toString("base64"),
+        states: Object.fromEntries(Object.keys(uploadStates).map(state => [state, files[state].toString("base64")])),
+        ...Object.fromEntries(Array.from({length: flags.length / 2}, (_, i) => [flags[i * 2].slice(2), flags[i * 2 + 1]]))});
+      assert.ok(a.last(UPLOAD).headers["idempotency-key"]);
+    }
+    assert.equal(a.requests.length, 5);
+  });
+});
+
+test("avatar upload single picture repeats identical frames locally", async () => {
+  const pixels = Buffer.alloc(288 * 288 * 4);
+  for (let y = 8; y < 288; y++) for (let x = 6; x < 282; x++) pixels.set([x % 256, y % 256, (x + y) % 256, 200], (y * 288 + x) * 4);
+  const bytes = fixturePng(288, 288, {pixels, filters: [0, 1, 2, 3, 4]}), file = join(temp(), "portrait.png");
+  writeFileSync(file, bytes);
+  await withApi({[UPLOAD]: () => uploaded}, async a => {
+    const result = await a.run(["avatar", "upload", file]); success(result);
+    const {readPng} = await import("../lib/png.mjs");
+    assert.equal(a.last(UPLOAD).body.base, bytes.toString("base64"));
+    for (const [state, frames] of Object.entries(uploadStates)) {
+      const strip = readPng(Buffer.from(a.last(UPLOAD).body.states[state], "base64"));
+      assert.equal(strip.width, frames * 288); assert.equal(strip.height, 288);
+      for (let y = 0; y < 288; y++) for (let frame = 0; frame < frames; frame++) {
+        const start = (y * strip.width + frame * 288) * 4;
+        assert.deepEqual(strip.pixels.subarray(start, start + 288 * 4), pixels.subarray(y * 288 * 4, (y + 1) * 288 * 4));
+      }
+    }
+    assert.equal(a.requests.length, 1);
+  });
+});
+
+test("avatar upload reports missing files and usage before sending", async () => {
+  const dir = temp(), file = join(dir, "picture.jpg"); writeFileSync(file, png);
+  writeFileSync(join(dir, "idle.png"), png);
+  await withApi({}, async a => {
+    for (const args of [[], [file], [dir, "--style", "unknown"]]) {
+      const result = await a.run(["avatar", "upload", ...args]);
+      assert.equal(result.code, 64); assert.equal(result.stderr, `rokku: ${uploadUsage}`);
+    }
+    const result = await a.run(["avatar", "upload", dir]);
+    assert.equal(result.code, 64);
+    assert.equal(result.stderr, `rokku: ${dir} needs base.png, idle.png, thinking.png, working.png, blocked.png and hello.png. Missing: base.png, thinking.png, working.png, blocked.png, hello.png.`);
+    assert.equal(a.requests.length, 0);
+  });
+});
+
+for (const [label, bytes] of [
+  ["not PNG", Buffer.from("not a PNG")], ["colour type", fixturePng(288, 288, {colour: 2})],
+  ["bit depth", fixturePng(288, 288, {depth: 16})], ["interlace", fixturePng(288, 288, {interlace: 1})],
+  ["truncated", fixturePng().subarray(0, 40)],
+]) test(`avatar upload rejects ${label}`, async () => {
+  const file = join(temp(), "bad.png"); writeFileSync(file, bytes);
+  await withApi({}, async a => {
+    const result = await a.run(["avatar", "upload", file]);
+    assert.equal(result.code, 64); assert.equal(result.stderr, `rokku: ${rgbaMessage(file)}`);
+    assert.equal(a.requests.length, 0);
+  });
+});
+
+test("avatar upload checks single-picture and strip dimensions", async () => {
+  const {dir} = uploadFolder(), single = join(temp(), "portrait.png"); writeFileSync(single, fixturePng(287));
+  await withApi({}, async a => {
+    let result = await a.run(["avatar", "upload", single]);
+    assert.equal(result.code, 64); assert.equal(result.stderr, `rokku: ${single} must be 288×288 to be used for every frame.`);
+    for (const [state, frames] of Object.entries(uploadStates)) {
+      const file = join(dir, `${state}.png`); writeFileSync(file, fixturePng());
+      result = await a.run(["avatar", "upload", dir]);
+      assert.equal(result.code, 64);
+      assert.equal(result.stderr, `rokku: ${file} must be ${frames * 288}×288: ${frames} frames of 288×288 side by side.`);
+      writeFileSync(file, fixturePng(frames * 288));
+    }
+    assert.equal(a.requests.length, 0);
+  });
+});
+
+test("avatar upload checks every base corner before margins", async () => {
+  const {dir} = uploadFolder(), file = join(temp(), "portrait.png");
+  await withApi({}, async a => {
+    for (const [x, y] of [[0, 0], [287, 0], [0, 287], [287, 287]]) {
+      const pixels = Buffer.alloc(288 * 288 * 4); pixels[(y * 288 + x) * 4 + 3] = 1;
+      const bytes = fixturePng(288, 288, {pixels});
+      writeFileSync(join(dir, "base.png"), bytes); writeFileSync(file, bytes);
+      for (const [input, name] of [[dir, "base.png"], [file, "portrait.png"]]) {
+        const result = await a.run(["avatar", "upload", input]);
+        assert.equal(result.code, 64); assert.equal(result.stderr, `rokku: ${cornerMessage(name)}`);
+      }
+    }
+    assert.equal(a.requests.length, 0);
+  });
+});
+
+test("avatar upload checks margins in base and each frame, in folder order", async () => {
+  const {dir, files} = uploadFolder(), single = join(temp(), "portrait.png");
+  await withApi({}, async a => {
+    for (const [asset, frames] of [["base", 1], ...Object.entries(uploadStates)]) {
+      for (const [x, y] of [[100, 7], [5, 100], [282, 287]]) {
+        const frame = asset === "base" ? 1 : Math.min(3, frames), width = frames * 288;
+        const pixels = Buffer.alloc(width * 288 * 4); pixels[(y * width + (frame - 1) * 288 + x) * 4 + 3] = 1;
+        const file = join(dir, `${asset}.png`), bytes = fixturePng(width, 288, {pixels}); writeFileSync(file, bytes);
+        const result = await a.run(["avatar", "upload", dir]);
+        assert.equal(result.code, 64);
+        assert.equal(result.stderr, `rokku: ${file}${asset === "base" ? "" : `, frame ${frame}`}: ${marginMessage}`);
+        if (asset === "base") {
+          writeFileSync(single, bytes);
+          const picture = await a.run(["avatar", "upload", single]);
+          assert.equal(picture.code, 64); assert.equal(picture.stderr, `rokku: ${single}: ${marginMessage}`);
+        }
+      }
+      writeFileSync(join(dir, `${asset}.png`), files[asset]);
+    }
+    writeFileSync(join(dir, "thinking.png"), png); writeFileSync(join(dir, "hello.png"), png);
+    const first = await a.run(["avatar", "upload", dir]);
+    assert.equal(first.code, 64); assert.equal(first.stderr, `rokku: ${rgbaMessage(join(dir, "thinking.png"))}`);
+    assert.equal(a.requests.length, 0);
+  });
+});
+
+test("avatar upload limits combined PNG bytes before base64", async () => {
+  const {dir, files} = uploadFolder(), total = Object.values(files).reduce((sum, bytes) => sum + bytes.length, 0);
+  // Adding a chunk of this length makes the complete folder exactly 16 MiB.
+  const padding = 16 * 2**20 - total - 12;
+  writeFileSync(join(dir, "base.png"), fixturePng(288, 288, {padding}));
+  await withApi({[UPLOAD]: () => uploaded}, async a => {
+    success(await a.run(["avatar", "upload", dir]));
+    writeFileSync(join(dir, "base.png"), fixturePng(288, 288, {padding: padding + 1}));
+    const result = await a.run(["avatar", "upload", dir]);
+    assert.equal(result.code, 64); assert.equal(result.stderr, `rokku: ${tooLargeMessage}`);
+    const file = join(temp(), "large.png"); writeFileSync(file, fixturePng(288, 288, {padding: 16 * 2**20}));
+    const single = await a.run(["avatar", "upload", file]);
+    assert.equal(single.code, 64); assert.equal(single.stderr, `rokku: ${tooLargeMessage}`);
+    assert.equal(a.requests.length, 1);
+  });
+});
+
+for (const [reason, status, asset, message] of [
+  ["avatar_states_incomplete", 422, undefined, "Rokku needs all five strips: idle, thinking, working, blocked and hello."],
+  ["avatar_state_strip_invalid", 422, "thinking", "thinking.png must be an RGBA PNG strip of 288×288 frames: 1728×288 for idle, thinking, working and blocked, 1152×288 for hello."],
+  ["avatar_base_not_transparent", 422, undefined, cornerMessage("base.png")],
+  ["avatar_image_invalid", 422, "base", "Rokku couldn't read base.png as a PNG, or it has too many pixels."],
+  ["avatar_image_invalid", 422, "hello", "Rokku couldn't read hello.png as a PNG, or it has too many pixels."],
+  ["payload_too_large", 413, undefined, tooLargeMessage],
+  ["payload_too_large", 422, undefined, tooLargeMessage],
+  [undefined, 413, undefined, tooLargeMessage],
+  ["avatar_task_running", 409, undefined, "Rokku is already working on an avatar. Wait for that one to finish, then try again."],
+  ["idempotency_key_reused", 422, undefined, `POST /v1/agents/{agent_id}/avatar/uploads: Backend refusal {"reason":"idempotency_key_reused"}`],
+  ["validation_failed", 200, undefined, `POST /v1/agents/{agent_id}/avatar/uploads: Backend refusal {"reason":"validation_failed"}`],
+]) test(`avatar upload server error ${status} ${reason} ${asset ?? ""}`, async () => {
+  const file = join(temp(), "portrait.png"); writeFileSync(file, fixturePng());
+  await withApi({[UPLOAD]: () => {
+    const response = error(reason, status); if (asset) response.body.error.details.asset = asset;
+    return response;
+  }}, async a => {
+    const result = await a.run(["avatar", "upload", file]);
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr, `rokku: ${message.replace("{agent_id}", a.last(UPLOAD).params.agent_id)}`);
+    assert.equal(result.stdout, "");
+  });
+});
+
+test("envelope adds HTTP status without changing messages or exit codes", async () => {
+  for (const [status, exit] of [[413, 1], [422, 1], [409, 4], [503, 5]]) {
+    await assert.rejects(envelope(new Response(JSON.stringify(error(undefined, status).body), {status}), "upload"), err => {
+      assert.equal(err.status, status); assert.equal(err.exit, exit);
+      assert.equal(err.message, "upload: Backend refusal {}"); return true;
+    });
+    await assert.rejects(envelope(new Response("too large", {status}), "upload"), err => {
+      assert.equal(err.status, status); assert.equal(err.exit, status >= 500 ? 5 : 1);
+      assert.equal(err.message, `upload: HTTP ${status} too large`); return true;
+    });
+  }
+});
+
+test("avatar help includes upload usage and complete instructions", async () => {
+  await withApi({}, async a => {
+    const result = await a.run(["help", "avatar"]); success(result);
+    assert.ok(result.stdout.includes('| upload <folder | picture.png> [--name <name>] [--style illustration|pixel|grid] | wait'));
+    assert.ok(result.stdout.endsWith(uploadHelp));
+  });
+});
 
 test("avatar show builtin, generated, raw and save", async () => {
   let avatar = {source: "builtin", version: 0};
