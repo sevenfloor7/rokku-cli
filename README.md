@@ -14,18 +14,20 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 
 | Area | Examples |
 | --- | --- |
-| Creations | Create, pull, check and push new versions; see version history and bring an old version back as a new one; trash and restore; public links; usage |
+| Creations | Create, pull, check and push new versions; see version history and bring an old version back as a new one; trash and restore; `rokku share`; usage |
 | Creation data | Read and write a Creation's stored data; wait for or watch changes |
 | Home | Add, remove, reorder and resize cards on your Home screen |
 | Themes | Show, save, apply, switch and undo themes |
 | Theme editing | `rokku theme values`, `rokku theme set`, `rokku theme generate`, `rokku theme image`, `rokku theme image generate` |
+| Avatar | `rokku avatar` |
 | Creation guide | `rokku guide [<dir>]` |
 | Automations and tasks | Create, edit, pause and delete scheduled automations; list, read, message and cancel tasks |
 | Connectors and keys | Connect services (OAuth finishes in your browser), remove connections, see and stop the connector events a Creation gets, add your own model keys, switch the model Rokku runs on or its mode, see your key's balance |
 | Chat, memory and account | Read, search and delete chat messages; read what Rokku remembers (read-only); see your plan and credits; export your account |
 | Your Rokku agent | `rokku ask` sends a message and streams the reply. Use it for anything without a direct command, including things that run on your phone (calendar, reminders, photos and so on); when your phone needs to confirm, the card shows up there |
 
-Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, ask Rokku with rokku ask, and add --image <file> for a reference picture. Making a new avatar takes a few minutes and uses the user's Rokku credits.
+Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, use rokku avatar: generate draws up to 3 candidates (from a description, a reference picture with --image, or both), and use <candidate_id> makes the chosen one Rokku's avatar; use --describe "…" skips the candidates. Each takes a few minutes and uses the user's Rokku credits. Rokku sees its new avatar from its next reply. To go back to the default look, ask Rokku with rokku ask.
+Sharing: rokku share <creation> --on gives a code; people who join with it in the Rokku App can open the creation.
 
 Changing the theme leaves your saved themes as they were. Give the changed theme a name with --name. rokku theme save keeps it: under the name of the saved theme it came from, it updates that one; under a new name, it saves a new one.
 
@@ -124,19 +126,21 @@ rokku check <creation> <dir> | --new <dir> [--records <file>] [--no-render]   ru
 rokku push <creation> <dir> --note "…" [--base N]        publish the next version
 rokku versions <creation>
 rokku trash <creation>  |  untrash <creation>
-rokku link <creation> [--on | --off]                     public link
+rokku share <creation> [--on [--nickname <your name>] | --off | --remove <member>]   share a creation by code; people who join it in the Rokku App can open it
 rokku usage <creation> [--month YYYY-MM]
 rokku secret list | set NAME --host HOST --creation C | delete NAME   keys a creation's backend may use
 
 rokku data list|get|put|patch|delete|import|wait|watch <creation> <collection> …
 rokku call <creation> <METHOD> <path> [--json '{…}']     raw request to the creation's backend
 
-rokku home [list | add --size s|m|l | size | move --after <other>|--before <other> | version | remove]   s icon; m card; l wide card
+rokku home [list | add --size s|m|l [--preview] | size [--preview] | move --after <other>|--before <other> [--preview] | version | remove]   s icon; m card; l wide card
 rokku theme [show [--tokens] | list | save | apply | undo | reset | delete]
+rokku theme preview [home] [chat] [--creation <c>] [<key>=<value>... | --file f] [--out <dir>]
 rokku theme values [<kind>...]
 rokku theme set <key>=<value>... [--reset k1,k2] [--name <name>] | --file <changes.json|-> [--name <name>]
 rokku theme generate --accent #RRGGBB --neutral pure|warm|cool|tinted [--tinted-background] [--contrast high] [--name <name>]
 rokku theme image [list | add <file> [--label L] | generate <prompt> --kind subject|background [--label L] [--aspect-ratio R] [--colors #RRGGBB,...] | remove <id>]
+rokku avatar [show [--save <dir>] | generate [<description>] [--image <file>] [--count 1-3] [--out <dir>] | use <candidate_id> | use --describe "<description>" [--image <file>] | wait <task_id> [--timeout S]]
 rokku automation [list | show | create | edit | on | off | delete | fires]
 rokku task [list | show | wait <id> [--timeout S] | message | cancel | retry]
 rokku connector [list | catalog | connect | remove | allow | events | stop-event]

@@ -10,6 +10,7 @@ import {DEFAULT_API, EXIT, CliError, fail, usage, sleep, when, requirePerson, re
 import {listCreations, resolveCreation, call, shown, listRecords, getRecord, writeRecord, deleteRecord} from "../lib/creations.mjs";
 import {sourceCommand} from "../lib/source.mjs";
 import {commands as creationCommands} from "../lib/commands/creations.mjs";
+import {commands as avatarCommands, AVATAR_HELP} from "../lib/commands/avatar.mjs";
 import {commands as homeCommands} from "../lib/commands/home.mjs";
 import {commands as themeCommands} from "../lib/commands/themes.mjs";
 import {commands as automationCommands} from "../lib/commands/automations.mjs";
@@ -28,7 +29,7 @@ import {commands as cardCommands, reportCapabilities} from "../lib/cards.mjs";
 const USER_DECISIONS = /\/interactions\/[^/]+\/responses|\/third-party-connections|\/connector-connections|\/artifact-action-policies|\/secrets\/|\/provider-(credentials|connections)|^\/v1\/auth\/|\/agents\/[^/]+\/settings|\/device-tool-executions|\/design-tokens\/current$/;
 
 // Command groups in lib/commands: each entry is {usage, run(config, positional, flags)}.
-const COMMANDS = {...creationCommands, ...homeCommands, ...themeCommands, ...automationCommands, ...taskCommands,
+const COMMANDS = {...creationCommands, ...avatarCommands, ...homeCommands, ...themeCommands, ...automationCommands, ...taskCommands,
   ...connectorCommands, ...keyCommands, ...modelCommands, ...memoryCommands, ...chatCommands, ...billingCommands, ...askCommands, ...cardCommands};
 
 // ---------- commands ----------
@@ -75,7 +76,7 @@ Exit codes: 0 ok, 1 error, 2 not yet (data/task wait, data watch), 3 not logged 
 function commandHelp(command) {
   const lines = COMMANDS[command] ? [`  ${COMMANDS[command].usage}`] :
     HELP.split("\n").filter(line => line.trim().startsWith(`rokku ${command} `) || line.trim() === `rokku ${command}`);
-  return lines.length ? `rokku ${command}\n${lines.join("\n")}${command === "theme" ? "\nRokku's avatar is not part of the theme: to change it, use rokku ask (with --image <file> for a reference)." : ""}` : HELP;
+  return lines.length ? `rokku ${command}\n${lines.join("\n")}${command === "theme" ? "\nRokku's avatar is not part of the theme: to change it, use rokku avatar." : command === "avatar" ? `\n${AVATAR_HELP}` : ""}` : HELP;
 }
 
 async function login(flags) {
@@ -218,7 +219,7 @@ const COMMON_FLAGS = ["help", "raw", "yes", "verbose"];
 function checkFlags(command, flags) {
   const lines = HELP.split("\n").map(line => line.trim()).filter(line => line === `rokku ${command}` || line.startsWith(`rokku ${command} `));
   if (!lines.length) return;
-  const known = new Set([...COMMON_FLAGS, ...lines.flatMap(line => [...line.matchAll(/--([a-z][a-z-]*)/g)].map(match => match[1]))]);
+  const known = new Set([...COMMON_FLAGS, ...(COMMANDS[command]?.flags ?? []), ...lines.flatMap(line => [...line.matchAll(/--([a-z][a-z-]*)/g)].map(match => match[1]))]);
   const unknown = Object.keys(flags).filter(name => !known.has(name));
   if (unknown.length) usage(`rokku ${command} has no ${unknown.map(name => `--${name}`).join(", ")}. Run: rokku help ${command}`);
 }

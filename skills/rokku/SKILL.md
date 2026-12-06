@@ -13,7 +13,7 @@ Run `rokku whoami`. If it fails, ask the user to run `rokku login` themselves.
 
 ## Two ways to get things done
 
-- **Direct commands** for what has a command: Creations (`create`, `pull`, `check`, `push`, `versions`, `trash`, `untrash`, `link`, `usage`), `data`, `call`, `home`, `theme`, `automation`, `task`, `connector`, `key`, `model`, `memory`, `export`, `chat`, `billing`.
+- **Direct commands** for what has a command: Creations (`create`, `pull`, `check`, `push`, `versions`, `trash`, `untrash`, `share`, `usage`), `data`, `call`, `home`, `theme`, `avatar`, `automation`, `task`, `connector`, `key`, `model`, `memory`, `export`, `chat`, `billing`.
 - **`rokku ask "…"`** for anything Rokku can do that has no command here, including what runs on the user's phone. It sends the message as the user and prints the agent's reply. Some actions need the user to confirm on their phone; `rokku ask` waits for that. Say in the message that it comes from a coding agent on the user's laptop, and send only what the user asked to hand over.
 
 ## Rules
@@ -23,7 +23,8 @@ Run `rokku whoami`. If it fails, ask the user to run `rokku login` themselves.
 - Cards: when `rokku ask` prints a card from the Rokku agent, don't answer it for the user. Tell them what it asks and where to answer: on their phone, or with the `rokku answer <id>` it names in their own terminal.
 - Memory is read-only. To have Rokku remember or forget something, use `rokku ask`.
 - Themes: rokku theme values lists every key you can change, grouped by kind, with its current value; name kinds (rokku theme values <kind>...) to see what each accepts. rokku theme set, generate and image change it the way the Rokku agent does (readability is repaired for you), and rokku theme save, apply, undo and reset manage saved themes. Images can be your own PNG, JPEG or SVG files, or ones Rokku generates with rokku theme image generate, which uses the user's Rokku credits. Changing the theme leaves your saved themes as they were. Give the changed theme a name with --name. rokku theme save keeps it: under the name of the saved theme it came from, it updates that one; under a new name, it saves a new one.
-- Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, ask Rokku with rokku ask, and add --image <file> for a reference picture. Making a new avatar takes a few minutes and uses the user's Rokku credits.
+- Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, use rokku avatar: generate draws up to 3 candidates (from a description, a reference picture with --image, or both), and use <candidate_id> makes the chosen one Rokku's avatar; use --describe "…" skips the candidates. Each takes a few minutes and uses the user's Rokku credits. Rokku sees its new avatar from its next reply. To go back to the default look, ask Rokku with rokku ask.
+- Sharing: rokku share <creation> --on gives a code; people who join with it in the Rokku App can open the creation.
 - Pass JSON on stdin with a quoted heredoc (`--file - <<'EOF'`), not inside a quoted shell string.
 - Exit codes: 2 not yet, 3 not logged in, 4 someone changed it first (read again, then redo), 5 Rokku unreachable or busy (retry later), 6 publication checks failed, 64 bad arguments.
 
