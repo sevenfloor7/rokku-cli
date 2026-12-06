@@ -104,7 +104,10 @@ const api = await fakeApi({
   "DELETE /v1/home/artifacts/{artifact_id}": r => ({revision: 8, artifact_id: r.params.artifact_id, item: null}),
   "GET /v1/design-tokens/current": () => tokens,
   "GET /v1/design-token-themes": () => ({items: themes, next_cursor: null}),
-  "POST /v1/design-token-themes": r => themes.some(theme => theme.name === r.body.name)
+  "POST /v1/design-token-themes": r => themes.some(theme => theme.name === r.body.name &&
+      tokens.theme?.kind === "saved" && tokens.theme.id === theme.theme_id)
+    ? {theme_id: randomUUID(), name: r.body.name}
+    : themes.some(theme => theme.name === r.body.name)
     ? {status: 409, body: {code: 3001, data: null, error: {message: "resource version conflict", details: {current_version: 11, reason: "version_conflict"}}}}
     : r.body.name === "Taken" ? {status: 409, body: {code: 3001, data: null, error: {message: "name taken", details: {name: "Taken", reason: "name_taken"}}}}
     : r.body.name === "Raced" ? {status: 409, body: {code: 3001, data: null, error: {message: "resource version conflict", details: {current_version: 12, reason: "version_conflict"}}}}
@@ -246,16 +249,36 @@ assert.match(savedList, /IN USE/);
 assert.match(savedList, /Calm\s+yes\s+/);
 assert.match(savedList, /Bright/);
 tokens.theme.is_modified = true;
-assert.match((await run(["theme"])).stdout, /"Calm", changed since it was applied and not saved/);
+assert.match((await run(["theme"])).stdout, /"Calm", changed and not saved yet \(from "Calm"\)/);
 assert.match((await run(["theme", "list"])).stdout, /Calm\s+yes, changed\s+/);
 tokens.theme.is_modified = false;
-await run(["theme", "save", "Mine"]);
+// an unchanged saved theme is already saved: nothing is sent
+const savesBefore = api.requests.filter(r => r.route === "POST /v1/design-token-themes").length;
+assert.equal((await run(["theme", "save"])).stdout, '"Calm" is already saved.');
+assert.equal((await run(["theme", "save", "Calm"])).stdout, '"Calm" is already saved.');
+assert.equal(api.requests.filter(r => r.route === "POST /v1/design-token-themes").length, savesBefore);
+tokens.theme = {kind: "saved", id: themes[0].theme_id, version: 3, is_modified: true};
+assert.equal((await run(["theme", "save"])).stdout, 'Updated the saved theme "Calm".');
+assert.deepEqual(last("POST /v1/design-token-themes").body, {name: "Calm", expected_revision: 11});
+// the untouched default theme is not saved under its built-in name
+const savedTheme = tokens.theme;
+tokens.theme = {kind: "builtin", id: "dot", name: "dot", version: 3, is_modified: false};
+assert.equal((await run(["theme", "save"])).code, 64);
+tokens.theme = savedTheme;
+tokens.theme = {kind: "builtin", id: "dot", is_modified: true};
+const unnamedSave = await run(["theme", "save"]);
+assert.equal(unnamedSave.code, 64);
+assert.match(unnamedSave.stderr, /This theme has no name yet\. Name it: rokku theme save <name>/);
+tokens.theme = {kind: "saved", id: themes[0].theme_id, name: "Sea", version: 3, is_modified: true};
+assert.equal((await run(["theme", "save"])).stdout, 'Saved the current theme as "Sea".');
+assert.deepEqual(last("POST /v1/design-token-themes").body, {name: "Sea", expected_revision: 11});
+assert.equal((await run(["theme", "save", "Mine"])).stdout, 'Saved the current theme as "Mine".');
 assert.deepEqual(last("POST /v1/design-token-themes").body, {name: "Mine", expected_revision: 11});
 // a taken name is explained, whether the server says name_taken or (older servers) version_conflict
 const reused = await run(["theme", "save", "Bright"]);
-assert.equal(reused.code, 4); assert.match(reused.stderr, /A saved theme is already called "Bright".*rokku theme delete "Bright"/s);
+assert.equal(reused.code, 4); assert.match(reused.stderr, /Another saved theme is already called "Bright".*rokku theme delete "Bright"/s);
 const taken = await run(["theme", "save", "Taken"]);
-assert.equal(taken.code, 4); assert.match(taken.stderr, /A saved theme is already called "Taken"/);
+assert.equal(taken.code, 4); assert.match(taken.stderr, /Another saved theme is already called "Taken"/);
 // a real version conflict is not mistaken for a taken name
 const raced = await run(["theme", "save", "Raced"]);
 assert.equal(raced.code, 4); assert.doesNotMatch(raced.stderr, /already called/); assert.match(raced.stderr, /version_conflict/);
@@ -292,6 +315,8 @@ assert.equal(set.code, 0, set.stderr);
 assert.deepEqual(last("POST /v1/design-tokens/current/apply").body, {expected_revision: 11, expected_system_version: 2,
   expected_value_kinds_version: "vk-1", changes: [{key: "semantic/color/accent", value: "#FF6600"},
     {key: "references/x", value: {kind: "image", image: "asset-1"}}], reset_keys: ["semantic/color/old"]});
+await run(["theme", "set", "semantic/color/accent=#FF6600", "--name", "Sea"]);
+assert.equal(last("POST /v1/design-tokens/current/apply").body.name, "Sea");
 assert.match(set.stdout, /Theme updated \(revision 12\)/);
 assert.match(set.stdout, /  Adjusted for readability: semantic\/color\/text from #eee to #111/);
 assert.match(set.stdout, /  Still hard to read in light mode: text \(#eee\) on surface \(#fff\)/);
@@ -303,12 +328,22 @@ const changesFile = join(fileDir, "changes.json");
 writeFileSync(changesFile, JSON.stringify({changes: [{key: "semantic/color/accent", value: "#123456"}], reset_keys: ["semantic/color/old"]}));
 assert.equal((await run(["theme", "set", "--file", changesFile])).code, 0);
 assert.deepEqual(last("POST /v1/design-tokens/current/apply").body.changes, [{key: "semantic/color/accent", value: "#123456"}]);
+await run(["theme", "set", "--file", changesFile, "--name", "Sea"]);
+assert.equal(last("POST /v1/design-tokens/current/apply").body.name, "Sea");
+const applyCount = api.requests.filter(request => request.route === "POST /v1/design-tokens/current/apply").length;
+const topLevelFile = await run(["theme", "--file", changesFile, "--name", "Sea"]);
+assert.equal(topLevelFile.code, 0, topLevelFile.stderr);
+assert.equal(api.requests.filter(request => request.route === "POST /v1/design-tokens/current/apply").length, applyCount + 1);
+assert.equal(last("POST /v1/design-tokens/current/apply").body.name, "Sea");
 assert.equal((await run(["theme", "set", "--file", "-"], '{"semantic/color/accent":"#abcdef"}')).code, 0);
 assert.deepEqual(last("POST /v1/design-tokens/current/apply").body.changes, [{key: "semantic/color/accent", value: "#abcdef"}]);
+assert.equal(Object.hasOwn(last("POST /v1/design-tokens/current/apply").body, "name"), false);
 assert.equal((await run(["theme", "set"])).code, 64);
 assert.equal((await run(["theme", "generate", "--accent", "#AABBCC", "--neutral", "warm", "--tinted-background", "--contrast", "high"])).code, 0);
 assert.deepEqual(last("POST /v1/design-tokens/current/generate").body, {expected_revision: 11, expected_system_version: 2,
   accent: "#AABBCC", neutral: "warm", tinted_background: true, contrast: "high"});
+await run(["theme", "generate", "--accent", "#AABBCC", "--neutral", "warm", "--name", "Sea"]);
+assert.equal(last("POST /v1/design-tokens/current/generate").body.name, "Sea");
 themeConflict = true;
 const conflict = await run(["theme", "set", "semantic/color/accent=#abc"]);
 assert.equal(conflict.code, 4);
@@ -349,9 +384,13 @@ assert.equal(last("DELETE /v1/theme-assets/{asset_id}"), undefined);
 assert.equal((await run(["theme", "image", "remove", "asset-1", "--yes"])).code, 0);
 assert.equal(last("DELETE /v1/theme-assets/{asset_id}").params.asset_id, "asset-1");
 tokens = {...tokens, theme: {kind: "system", is_modified: true}};
-assert.match((await run(["theme"])).stdout, /a theme your Rokku agent made, not saved yet/, "an agent-made theme is not called the default");
+assert.match((await run(["theme"])).stdout, /a changed theme, not named or saved yet/);
 tokens = {...tokens, theme: {kind: "builtin", id: "dot", name: "dot", is_modified: true}};
-assert.match((await run(["theme"])).stdout, /built-in theme dot, changed by your Rokku agent and not saved yet/, "an agent edit of a built-in theme is reported");
+assert.match((await run(["theme"])).stdout, /"dot", changed and not saved yet/);
+tokens = {...tokens, theme: {kind: "saved", id: themes[0].theme_id, is_modified: true}};
+assert.match((await run(["theme"])).stdout, /a changed theme, not named or saved yet \(from "Calm"\)/);
+tokens = {...tokens, theme: {kind: "builtin", id: "dot", name: "Sea", is_modified: true}};
+assert.match((await run(["theme"])).stdout, /"Sea", changed and not saved yet/);
 
 // Guide files come from the response, replace old files, and retain the approved display order.
 const guideDir = mkdtempSync(join(tmpdir(), "rokku-guide-"));
