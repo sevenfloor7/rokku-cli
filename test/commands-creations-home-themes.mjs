@@ -255,6 +255,7 @@ tokens.theme.is_modified = false;
 // an unchanged saved theme is already saved: nothing is sent
 const savesBefore = api.requests.filter(r => r.route === "POST /v1/design-token-themes").length;
 assert.equal((await run(["theme", "save"])).stdout, '"Calm" is already saved.');
+assert.equal((await run(["theme", "save", "Calm"])).stdout, '"Calm" is already saved.');
 assert.equal(api.requests.filter(r => r.route === "POST /v1/design-token-themes").length, savesBefore);
 tokens.theme = {kind: "saved", id: themes[0].theme_id, version: 3, is_modified: true};
 assert.equal((await run(["theme", "save"])).stdout, 'Updated the saved theme "Calm".');
