@@ -32,7 +32,7 @@ Rokku 是 iPhone 上的个人 AI 助手。装上这个 CLI 后，电脑上的编
 | 聊天、记忆和账户 | 读、搜索、删除聊天消息；只读查看 Rokku 记住的内容；查看套餐和额度；导出账号 |
 | 你的 Rokku Agent | `rokku ask` 发消息并实时显示回复。没有直接命令的事都能交给它，包括在手机上才能做的事（日历、提醒、照片等）；需要你确认时，卡片会出现在手机上 |
 
-Rokku 的形象（头像）不属于主题：主题只管 App 的样子，任何主题项（包括 Character）都换不了头像。换头像用 rokku avatar：generate 先出最多 3 张候选（用描述、用 --image 附参考图，或两者都给），use <候选 id> 把选中的那张做成 Rokku 的头像；use --describe "…" 跳过候选直接做。每次要几分钟，会用掉 Rokku 额度；重新选回以前用过的候选不花钱，也很快。Rokku 从下一次回复起就知道自己的新形象。想换回默认形象，用 rokku ask 跟 Rokku 说。
+Rokku 的形象（头像）不属于主题：主题只管 App 的样子，任何主题项（包括 Character）都换不了头像。换头像用 rokku avatar：generate 先出最多 3 张候选（用描述、用 --image 附参考图，或两者都给），use <候选 id> 把选中的那张做成 Rokku 的头像；use --describe "…" 跳过候选直接做。每次要几分钟，会用掉 Rokku 额度；重新选回以前用过的候选不花钱，也很快。已经有画好的图，用 rokku avatar upload <文件夹 | 图片.png> 直接换上，马上生效、不花钱（尺寸见 rokku help avatar）。Rokku 从下一次回复起就知道自己的新形象。想换回默认形象，用 rokku ask 跟 Rokku 说。
 共享：rokku share <作品> --on 生成共享码，别人在 Rokku App 里用它加入后就能打开这个作品。
 
 改主题不会动你已存的主题。用 --name 给改过的主题起名。rokku theme save 保存：用它来源那份已存主题的名字，就更新那一份；用新名字，就另存一份。

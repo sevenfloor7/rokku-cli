@@ -26,7 +26,7 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 | Chat, memory and account | Read, search and delete chat messages; read what Rokku remembers (read-only); see your plan and credits; export your account |
 | Your Rokku agent | `rokku ask` sends a message and streams the reply. Use it for anything without a direct command, including things that run on your phone (calendar, reminders, photos and so on); when your phone needs to confirm, the card shows up there |
 
-Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, use rokku avatar: generate draws up to 3 candidates (from a description, a reference picture with --image, or both), and use <candidate_id> makes the chosen one Rokku's avatar; use --describe "…" skips the candidates. Each takes a few minutes and uses the user's Rokku credits, except picking a candidate that was Rokku's avatar before, which is quick and free. Rokku sees its new avatar from its next reply. To go back to the default look, ask Rokku with rokku ask.
+Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, use rokku avatar: generate draws up to 3 candidates (from a description, a reference picture with --image, or both), and use <candidate_id> makes the chosen one Rokku's avatar; use --describe "…" skips the candidates. Each takes a few minutes and uses the user's Rokku credits, except picking a candidate that was Rokku's avatar before, which is quick and free. To use pictures you already have, rokku avatar upload <folder | picture.png> publishes them at once and for free (rokku help avatar gives the sizes). Rokku sees its new avatar from its next reply. To go back to the default look, ask Rokku with rokku ask.
 Sharing: rokku share <creation> --on gives a code; people who join with it in the Rokku App can open the creation.
 
 Changing the theme leaves your saved themes as they were. Give the changed theme a name with --name. rokku theme save keeps it: under the name of the saved theme it came from, it updates that one; under a new name, it saves a new one.
@@ -140,7 +140,7 @@ rokku theme values [<kind>...]
 rokku theme set <key>=<value>... [--reset k1,k2] [--name <name>] | --file <changes.json|-> [--name <name>]
 rokku theme generate --accent #RRGGBB --neutral pure|warm|cool|tinted [--tinted-background] [--contrast high] [--name <name>]
 rokku theme image [list | add <file> [--label L] | generate <prompt> --kind subject|background [--label L] [--aspect-ratio R] [--colors #RRGGBB,...] | remove <id>]
-rokku avatar [show [--save <dir>] | generate [<description>] [--image <file>] [--count 1-3] [--out <dir>] | use <candidate_id> | use --describe "<description>" [--image <file>] | wait <task_id> [--timeout S]]
+rokku avatar [show [--save <dir>] | generate [<description>] [--image <file>] [--count 1-3] [--out <dir>] | use <candidate_id> | use --describe "<description>" [--image <file>] | upload <folder | picture.png> [--name <name>] [--style illustration|pixel|grid] | wait <task_id> [--timeout S]]
 rokku automation [list | show | create | edit | on | off | delete | fires]
 rokku task [list | show | wait <id> [--timeout S] | message | cancel | retry]
 rokku connector [list | catalog | connect | remove | allow | events | stop-event]
