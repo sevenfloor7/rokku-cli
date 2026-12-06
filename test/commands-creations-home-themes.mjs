@@ -20,7 +20,7 @@ const valuesResult = {revision: 11, digest: "digest", recent_versions: [10], the
   value_kinds: {hex: {type: "string"}, Character: {type: "object"}},
   values: {hex: {accent: "#123456"}, Character: {motion: "static"}, Background: {mode: "solid"}},
   edited: [], semantic_colors: {}, theme_assets: [], capabilities: {}};
-let publication = null, homeRefusal = null, homeMutate = false, linksOff = false, checkErrors = [], runtime = null;
+let homeRefusal = null, homeMutate = false, checkErrors = [], runtime = null;
 
 const facts = {revision: 11, system_version: 2, value_kinds_version: "vk-1", generation_bundle_digest: "bundle", text: "# Theme\nUse these tokens.\n"};
 let guide = {generation_bundle_digest: "bundle", files: [
@@ -83,12 +83,11 @@ const api = await fakeApi({
   "POST /v1/agents/{agent_id}/artifacts/{artifact_id}/restore": () => ({}),
   "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/runtime": () => runtime,
   "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/versions/{version}/deployments/{deployment_id}": () => ({deployment_state: "dispatched"}),
-  "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/public-publication": () => linksOff
-    ? {status: 404, body: {code: 1002, data: null, error: {message: "Not enabled", details: {reason: "feature_disabled"}}}}
-    : publication ?? failure(404, 1002, "Artifact not found"),
-  "PUT /v1/agents/{agent_id}/artifacts/{artifact_id}/public-publication": r => (publication = {revision: 1, state: r.body.state, public_url: "https://p.example/x", artifact_version: r.body.artifact_version}),
   "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/usage": () => ({month_start: "2026-11-01", dimensions: [{dimension: "requests", owner: 3, public: 0, status: "ok"}]}),
   "GET /v1/home/artifacts": () => home,
+  "GET /v1/home/layout": () => ({revision: home.revision, columns: 4, rows: ["A B C ."], items: home.items.map((item, index) => ({
+    key: String.fromCharCode(65 + index), artifact_id: item.artifact_id, title: item.title, home_size: item.home_size,
+    shared: false, row: 0, column: index}))}),
   "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/versions/{version}": () => ({manifest: {rn_card: {size: "m"}}}),
   "PATCH /v1/home/artifacts/{artifact_id}": r => homeRefusal
     ? {status: 409, body: {code: 3001, data: null, error: {message: "Not on Home", details: {reason: homeRefusal}}}}
@@ -141,23 +140,12 @@ OLD.static = true;
 const runtimeCount = api.requests.filter(r => r.route.endsWith("/runtime")).length;
 assert.equal((await run(["untrash", "Old"])).stdout, "Old is back.");
 assert.equal(api.requests.filter(r => r.route.endsWith("/runtime")).length, runtimeCount);
-linksOff = true;
-const off = await run(["link", "Ping", "--on"]);
-assert.equal(off.code, 1); assert.match(off.stderr, /Public links are not turned on/);
-assert.equal(last("PUT /v1/agents/{agent_id}/artifacts/{artifact_id}/public-publication"), undefined, "nothing is sent while the feature is off");
-linksOff = false;
-assert.match((await run(["link", "Ping"])).stdout, /no public link/);
-assert.equal((await run(["link", "Ping", "--on", "--version", "2"])).code, 64, "a link can't be pinned to a version");
-assert.match((await run(["link", "Ping", "--on"])).stdout, /Anyone with this link/);
-assert.deepEqual(last("PUT /v1/agents/{agent_id}/artifacts/{artifact_id}/public-publication").body, {expected_revision: 0, state: "active"});
-assert.match((await run(["link", "Ping", "--off"])).stdout, /link is off/);
-assert.deepEqual(last("PUT /v1/agents/{agent_id}/artifacts/{artifact_id}/public-publication").body, {expected_revision: 1, state: "revoked"});
 assert.match((await run(["usage", "Ping", "--month", "2026-10"])).stdout, /requests\s+3/);
 assert.equal(last("GET /v1/agents/{agent_id}/artifacts/{artifact_id}/usage").query.month, "2026-10-01");
 
-// home: listed in slot order, then patched against the Home revision
+// Home follows the backend layout order and revision.
 const listed = (await run(["home"])).stdout.split("\n");
-assert.match(listed[1], /^Notes/); assert.match(listed[2], /^Ping/);
+assert.match(listed[1], /^A\s+Ping/); assert.match(listed[2], /^B\s+Notes/);
 assert.match((await run(["home", "size", "Ping", "l"])).stdout, /is now l \(wide\) on your Home/);
 assert.match((await run(["home", "list"])).stdout, /m \(card\)|l \(wide\)/, "sizes use the App's names");
 assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body, {expected_revision: 7, home_size: "l"});
@@ -166,7 +154,7 @@ await run(["home", "move", "Ping", "--top"]);
 assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body, {expected_revision: 7, home_position: "top"});
 await run(["home", "move", "Ping", "--bottom"]);
 assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body, {expected_revision: 7, home_position: "bottom"});
-// Home order is Notes (1), Ping (5), Loose (no place): place 1 among the others is before Loose
+// Layout order is Ping, Notes, Loose: place 1 among the others is before Loose.
 home = {...home, items: [...home.items, {artifact_id: randomUUID(), title: "Loose", home_size: "s", artifact_version: 1, home_order: null}]};
 await run(["home", "move", "Ping", "--slot", "1"]);
 assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body.home_position, {relation: "before", artifact_id: home.items[2].artifact_id});
@@ -214,11 +202,11 @@ home = {...home, items: [
 const before = await run(["home", "move", "Ping", "--before", "Notes"]);
 assert.equal(before.code, 0, before.stderr);
 assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body.home_position, "top");
-assert.match(before.stdout, /Position 1\. Before: none\. After: Notes\./);
+assert.match(before.stdout, /Ping is now at row 1, column 1 of Home\./);
 const after = await run(["home", "move", "Ping", "--after", "Loose"]);
 assert.equal(after.code, 0, after.stderr);
 assert.deepEqual(last("PATCH /v1/home/artifacts/{artifact_id}").body.home_position, "bottom");
-assert.match(after.stdout, /Position 3\. Before: Loose\. After: none\./);
+assert.match(after.stdout, /Ping is now at row 1, column 3 of Home\./);
 const absentNeighbor = await run(["home", "move", "Ping", "--after", "Missing"]);
 assert.equal(absentNeighbor.code, 1);
 assert.match(absentNeighbor.stderr, /Missing is not on your Home/);
@@ -232,7 +220,7 @@ home = {...home, items: home.items.filter(item => item.artifact_id !== PING.arti
 const iconAdd = await run(["home", "add", "Ping", "--size", "s"]);
 assert.equal(iconAdd.code, 0, iconAdd.stderr);
 assert.match(iconAdd.stdout, /Size s shows only the icon\. Use m or l to show the card\./);
-assert.match(iconAdd.stdout, /Position 3\. Before: Loose\. After: none\./);
+assert.match(iconAdd.stdout, /Ping is now at row 1, column 3 of Home\./);
 homeMutate = false;
 
 // an unknown flag is refused, not ignored
@@ -320,7 +308,7 @@ assert.equal(last("POST /v1/design-tokens/current/apply").body.name, "Sea");
 assert.match(set.stdout, /Theme updated \(revision 12\)/);
 assert.match(set.stdout, /  Adjusted for readability: semantic\/color\/text from #eee to #111/);
 assert.match(set.stdout, /  Still hard to read in light mode: text \(#eee\) on surface \(#fff\)/);
-assert.match((await run(["help", "theme"])).stdout, /Rokku's avatar is not part of the theme: to change it, use rokku ask \(with --image <file> for a reference\)\.$/);
+assert.match((await run(["help", "theme"])).stdout, /Rokku's avatar is not part of the theme: to change it, use rokku avatar\.$/);
 assert.match(set.stdout, /Already set, unchanged: semantic\/color\/accent/);
 assert.deepEqual(JSON.parse((await run(["theme", "set", "semantic/color/accent=#FF6600", "--raw"])).stdout), themeResult);
 const fileDir = mkdtempSync(join(tmpdir(), "rokku-theme-"));
