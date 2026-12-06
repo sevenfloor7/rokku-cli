@@ -50,6 +50,8 @@ export async function fakeApi(handlers) {
     if (result && typeof result === "object" && Buffer.isBuffer(result.raw)) { response.writeHead(200, {"Content-Type": result.contentType ?? "application/x-tar"}); return response.end(result.raw); }
     send(200, ok(result ?? null));
   });
+  // Longer than any poll interval: Node's 5-second default can drop a kept-alive socket just as a 5-second poll reuses it.
+  server.keepAliveTimeout = 60_000;
   const port = await new Promise(done => server.listen(0, "127.0.0.1", () => done(server.address().port)));
   const config = join(mkdtempSync(join(tmpdir(), "rokku-cmd-")), "config.json");
   writeFileSync(config, JSON.stringify({api: `http://127.0.0.1:${port}`, access_token: "a", refresh_token: "r",
