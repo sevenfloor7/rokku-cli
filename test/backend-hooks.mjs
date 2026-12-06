@@ -4,6 +4,7 @@ import {mkdtempSync, readFileSync, writeFileSync, readdirSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
+import {createServer} from "node:http";
 import {fakeApi} from "./fake-api.mjs";
 
 const AVATAR = "GET /v1/agents/{agent_id}/avatar";
@@ -18,13 +19,16 @@ const PUT = "PUT /v1/agents/{agent_id}/artifacts/{artifact_id}/share";
 const REMOVE = "DELETE /v1/agents/{agent_id}/artifacts/{artifact_id}/members/{member_id}";
 const PATCH = "PATCH /v1/home/artifacts/{artifact_id}";
 const HOME_PREVIEW = "POST /v1/home/artifacts/{artifact_id}/preview";
+const LAYOUT = "GET /v1/home/layout";
+const RUNTIME = "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/runtime";
+const VERSION = "GET /v1/agents/{agent_id}/artifacts/{artifact_id}/versions/{version}";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const creation = {artifact_id: "own", title: "My card", latest_version: 2};
 const creations = {"GET /v1/agents/{agent_id}/artifacts": () => ({items: [creation], next_cursor: null})};
 const error = (reason, status = 422, code = 1001) => ({status, body: {code, data: null, error: {message: "Backend refusal", details: {reason}}}});
 const temp = () => mkdtempSync(join(tmpdir(), "rokku-hooks-"));
 async function withApi(handlers, fn) {
-  const api = await fakeApi(handlers);
+  const api = await fakeApi({[LAYOUT]: () => ({items: []}), "GET /v1/agents/{agent_id}/artifacts": () => ({items: []}), ...handlers});
   try { await fn(api); } finally { api.close(); }
 }
 const success = result => assert.equal(result.code, 0, result.stderr);
@@ -192,6 +196,193 @@ for (const [status, code, reason, exit] of [[200, 1001, "validation_failed", 1],
   await withApi({[PREVIEW]: () => error(reason, status, code)}, async a => {
     assert.equal((await a.run(["theme", "preview"])).code, exit);
     assert.equal(a.last(VIEW), undefined);
+  });
+});
+
+async function withPreviewRecords(cards, fn, timeout = 1500) {
+  const servers = [], reads = [], opened = [], cancelled = [];
+  const sample = {value: {title: "Current"}, record_id: "record", sort_key: "sort"};
+  try {
+    for (const card of cards) {
+      const server = createServer((request, response) => {
+        response.setHeader("Content-Type", "application/json");
+        const opening = request.url === "/";
+        (opening ? opened : reads).push([card.id, request.url]);
+        if (card.hang === (opening ? "open" : "records") || (!opening && card.hang === "body")) {
+          if (card.hang === "body") response.write('{"records":[');
+          response.on("close", () => cancelled.push(card.id));
+          return;
+        }
+        const reply = () => {
+          if (opening) {
+            if (card.hang === "refresh") {
+              response.statusCode = 401;
+              return response.end(JSON.stringify({kind: "reauthorize"}));
+            }
+            response.setHeader("Set-Cookie", `session=${card.id}`);
+            return response.end(JSON.stringify({csrf_token: "csrf", expires_at: new Date(Date.now() + 3600_000).toISOString()}));
+          }
+          assert.equal(request.headers.cookie, `session=${card.id}`);
+          if (card.error) {
+            response.statusCode = card.error;
+            if (card.error === 503) response.setHeader("Retry-After", "30");
+            return response.end(JSON.stringify({kind: "unavailable"}));
+          }
+          const collection = decodeURIComponent(request.url.split("/").at(-1));
+          response.end(JSON.stringify({records: card.records?.[collection] ?? [sample], next: {id: "another-page"}}));
+        };
+        const delay = opening ? card.openDelay ?? card.delay : card.delay;
+        if (delay) setTimeout(reply, delay); else reply();
+      });
+      servers.push(server);
+      await new Promise(done => server.listen(0, "127.0.0.1", done));
+      card.app_url = `http://127.0.0.1:${server.address().port}`;
+    }
+    const cardFor = r => cards.find(card => card.id === r.params.artifact_id);
+    const preload = join(temp(), "preview-timing.mjs");
+    writeFileSync(preload, `import {THEME_PREVIEW_RECORDS} from ${JSON.stringify(new URL("../lib/commands/themes.mjs", import.meta.url).href)}; THEME_PREVIEW_RECORDS.timeout = ${timeout};`);
+    await withApi({
+      [LAYOUT]: () => ({items: cards.filter(card => card.home !== false).map(card => ({artifact_id: card.id, shared: card.shared ?? false}))}),
+      "GET /v1/agents/{agent_id}/artifacts": () => ({items: cards.filter(card => !card.shared).map(card => ({artifact_id: card.id, title: card.id, active_version: 2, latest_version: 3,
+        app_url: card.static ? null : card.app_url})), next_cursor: null}),
+      [RUNTIME]: () => ({artifact_version: 2}),
+      "POST /v1/auth/refresh": () => new Promise(() => {}),
+      [VERSION]: r => cardFor(r).hang === "manifest" ? new Promise(() => {}) :
+        cardFor(r).hang === "api-refresh" ? error("unauthorized", 401, 2000) : {
+        artifact_id: r.params.artifact_id, app_url: cardFor(r).versionAppUrl === null ? null : cardFor(r).app_url,
+        manifest: {data_collections: (cardFor(r).collections ?? ["items"]).map(name => ({name}))}},
+      [PREVIEW]: () => ({state: "rendered", render_id: "render", shots: [], notes: ["Backend note."]}),
+    }, async a => {
+      const run = args => a.run(["theme", "preview", ...args, "--out", temp()], undefined, {NODE_OPTIONS: `--import=${preload}`});
+      await fn({...a, run, reads, opened, cancelled, sample});
+    });
+  } finally {
+    for (const server of servers) { server.closeAllConnections(); server.close(); }
+  }
+}
+
+for (const surfaces of [[], ["home"]]) test(`theme preview records: Home selection and sampling (${surfaces.length ? "explicit" : "default"})`, async () => {
+  const rows = [{value: {}, deleted: true}, ...Array.from({length: 25}, (_, i) => ({value: {i}, record_id: `${i}`, sort_key: `${i}`, revision: 1}))];
+  await withPreviewRecords([{id: "shared", shared: true}, {id: "own", versionAppUrl: null, collections: ["a", "b", "c"], records: {a: rows, b: rows, c: rows}},
+    {id: "static", static: true}, {id: "empty-manifest", collections: []}, {id: "empty-data", records: {items: []}}], async a => {
+    const result = await a.run(surfaces); success(result); assert.equal(result.stderr, "");
+    const records = a.last(PREVIEW).body.records;
+    assert.deepEqual(Object.keys(records), ["own"]);
+    assert.deepEqual(Object.values(records.own).map(rows => rows.length), [7, 7, 6]);
+    assert.deepEqual(records.own.a[0], {value: {i: 0}, record_id: "0", sort_key: "0"});
+    assert.deepEqual(a.reads.filter(([id]) => id === "own").map(([, path]) => path).sort(), ["/api/records/a", "/api/records/b", "/api/records/c"]);
+    assert.deepEqual(a.reads.filter(([id]) => id !== "own"), [["empty-data", "/api/records/items"]]);
+    assert.ok(!a.requests.some(r => r.params.artifact_id === "shared"));
+    assert.ok(!a.requests.some(r => r.params.artifact_id === "static" || r.route === RUNTIME));
+    assert.ok(a.requests.filter(r => r.route === VERSION).every(r => r.params.version === "3"));
+    assert.equal(a.requests.filter(r => r.route === "GET /v1/agents/{agent_id}/artifacts").length, 1);
+    assert.ok(!a.requests.some(r => r.route.includes("/content")));
+  });
+});
+
+test("theme preview records: creation is added and deduplicated", async () => {
+  await withPreviewRecords([{id: "own"}, {id: "extra", home: false}], async a => {
+    success(await a.run(["home", "--creation", "extra"]));
+    assert.deepEqual(a.last(PREVIEW).body.records, {own: {items: [a.sample]}, extra: {items: [a.sample]}});
+    assert.deepEqual(Object.keys(a.last(PREVIEW).body.records), ["extra", "own"]);
+    assert.equal(a.requests.filter(r => r.route === "GET /v1/agents/{agent_id}/artifacts").length, 1);
+    a.reads.length = 0;
+    success(await a.run(["home", "--creation", "own"]));
+    assert.deepEqual(a.last(PREVIEW).body.records, {own: {items: [a.sample]}});
+    assert.deepEqual(a.reads, [["own", "/api/records/items"]]);
+    for (const surfaces of [[], ["chat"]]) {
+      a.requests.length = 0;
+      success(await a.run([...surfaces, "--creation", "extra"]));
+      assert.deepEqual(a.last(PREVIEW).body.records, {extra: {items: [a.sample]}});
+      assert.ok(!a.requests.some(r => r.route === LAYOUT));
+      assert.equal(a.requests.filter(r => r.route === "GET /v1/agents/{agent_id}/artifacts").length, 1);
+    }
+  });
+});
+
+test("theme preview records: all Home cards are read before the nine-creation cap", async () => {
+  const ids = Array.from({length: 10}, (_, i) => `card-${i}`);
+  await withPreviewRecords([{id: "shared", shared: true}, ...ids.map(id => ({id})), {id: "extra", home: false}], async a => {
+    success(await a.run(["home", "--creation", "extra"]));
+    assert.deepEqual(Object.keys(a.last(PREVIEW).body.records), ["extra", ...ids.slice(0, 8)]);
+    assert.deepEqual(a.requests.filter(r => r.route === VERSION).map(r => r.params.artifact_id), ["extra", ...ids]);
+    success(await a.run(["home", "--creation", ids.at(-1)]));
+    assert.deepEqual(Object.keys(a.last(PREVIEW).body.records), [ids.at(-1), ...ids.slice(0, 8)]);
+    success(await a.run(["home"]));
+    assert.deepEqual(Object.keys(a.last(PREVIEW).body.records), ids.slice(0, 9));
+  });
+});
+
+test("theme preview records: empty early cards do not exclude later Home records", async () => {
+  await withPreviewRecords([...Array.from({length: 8}, (_, i) => ({id: `empty-${i}`, records: {items: []}})),
+    {id: "ninth"}, {id: "tenth"}, {id: "extra", home: false}], async a => {
+    success(await a.run(["home", "--creation", "extra"]));
+    assert.deepEqual(Object.keys(a.last(PREVIEW).body.records), ["extra", "ninth", "tenth"]);
+    assert.equal(a.requests.filter(r => r.route === VERSION).length, 11);
+  });
+});
+
+test("theme preview records: five-second limit", async () => {
+  const {THEME_PREVIEW_RECORDS} = await import("../lib/commands/themes.mjs");
+  assert.equal(THEME_PREVIEW_RECORDS.timeout, 5000);
+  assert.ok(!("homeLimit" in THEME_PREVIEW_RECORDS));
+});
+
+test("theme preview records: collections are read in parallel", async () => {
+  await withPreviewRecords([{id: "parallel", delay: 160, openDelay: 0, collections: ["a", "b", "c"]}], async a => {
+    const result = await a.run(["home"]); success(result); assert.equal(result.stderr, "");
+    assert.deepEqual(a.last(PREVIEW).body.records, {parallel: {a: [a.sample], b: [a.sample], c: [a.sample]}});
+  }, 400);
+});
+
+test("theme preview records: parallel reads cancel hung requests and skip errors", async () => {
+  await withPreviewRecords([{id: "hung", hang: "records"}, {id: "error", error: 403}, {id: "retry", error: 503},
+    {id: "opening", hang: "open"}, {id: "manifest", hang: "manifest"}, {id: "body", hang: "body"}, {id: "good"}], async a => {
+    const started = Date.now(), result = await a.run(["home"]);
+    success(result); assert.equal(result.stderr, "");
+    assert.ok(Date.now() - started < 2000, "all creation deadlines run in parallel and stop pending I/O and retry waits");
+    assert.deepEqual(a.last(PREVIEW).body.records, {good: {items: [a.sample]}});
+    assert.deepEqual(a.cancelled.sort(), ["body", "hung", "opening"]);
+    assert.equal(a.reads.filter(([id]) => id === "retry").length, 1);
+    assert.match(result.stdout, /Backend note\./);
+  }, 400);
+});
+
+for (const hang of ["refresh", "api-refresh"]) test(`theme preview records: deadline cancels ${hang}`, async () => {
+  await withPreviewRecords([{id: "expired", hang}], async a => {
+    const started = Date.now(), result = await a.run(["home"]);
+    success(result); assert.equal(result.stderr, "");
+    assert.ok(Date.now() - started < 2000);
+    assert.ok(!("records" in a.last(PREVIEW).body));
+    assert.equal(a.requests.filter(r => r.route === "POST /v1/auth/refresh").length, 1);
+  }, 400);
+});
+
+test("theme preview records: one deadline covers session setup and all collections", async () => {
+  await withPreviewRecords([{id: "slow", delay: 225, collections: ["a", "b"]}, {id: "good"}], async a => {
+    const result = await a.run(["home"]); success(result); assert.equal(result.stderr, "");
+    assert.deepEqual(a.last(PREVIEW).body.records, {good: {items: [a.sample]}});
+  }, 400);
+});
+
+test("theme preview records: byte size limit and omission when nothing was read", async () => {
+  const oversized = {items: [{value: {text: "界".repeat(24_000)}}]};
+  assert.ok(JSON.stringify(oversized).length < 64 * 1024);
+  assert.ok(Buffer.byteLength(JSON.stringify(oversized)) > 64 * 1024);
+  await withPreviewRecords([{id: "large", records: oversized}, {id: "good"}], async a => {
+    success(await a.run(["home"]));
+    assert.deepEqual(a.last(PREVIEW).body.records, {good: {items: [a.sample]}});
+    success(await a.run(["--creation", "large"]));
+    assert.ok(!("records" in a.last(PREVIEW).body));
+  });
+});
+
+test("theme preview records: chat alone reads nothing", async () => {
+  await withPreviewRecords([{id: "own"}], async a => {
+    success(await a.run(["chat"]));
+    assert.ok(!("records" in a.last(PREVIEW).body));
+    assert.deepEqual(a.reads, []); assert.deepEqual(a.opened, []);
+    assert.deepEqual(a.requests.map(r => r.route), [PREVIEW]);
   });
 });
 

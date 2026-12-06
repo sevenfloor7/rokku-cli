@@ -20,6 +20,14 @@ try {
   problemsOutput = "";
   printProblems({errors: [{path: "index.html", message: "bad html"}], warnings: [{path: "Card.tsx", message: "unused"}]});
   assert.equal(problemsOutput, "error  index.html bad html\nwarn   Card.tsx unused\n");
+  problemsOutput = "";
+  printProblems({errors: [{path: "", message: "Card.tsx:3:9 - error TS2339: Property does not exist."}]});
+  assert.equal(problemsOutput, "error   Card.tsx:3:9 - error TS2339: Property does not exist.\n" +
+    "Card components and props: run rokku card-guide <dir> and read <dir>/.rokku/card-guide/RN/Components.d.ts\n");
+  problemsOutput = "";
+  printProblems({errors: [{path: "index.html", message: "Card.tsx:3:9 - error TS2339: Property does not exist."},
+    {path: "", message: "Error in Card.tsx:3:9"}, {path: "", message: "index.ts:3:9 - error TS2339: Property does not exist."}]});
+  assert.doesNotMatch(problemsOutput, /Card components and props/);
 } finally {
   process.stderr.write = originalStderrWrite;
 }
@@ -504,7 +512,7 @@ PING.app_url = `http://127.0.0.1:${gateway.address().port}`;
 const manifest = JSON.parse(readFileSync(join(draft, "manifest.json"), "utf8"));
 writeFileSync(join(draft, "manifest.json"), JSON.stringify({...manifest, data_collections: [{name: "a"}, {name: "b"}, {name: "c"}]}));
 assert.equal((await run(["check", "Ping", draft])).code, 0);
-assert.deepEqual(dataRequests, ["/api/records/a", "/api/records/b", "/api/records/c"]);
+assert.deepEqual([...dataRequests].sort(), ["/api/records/a", "/api/records/b", "/api/records/c"]);
 const sampled = last(CHECK_EXISTING).body.preview_records;
 assert.deepEqual(Object.values(sampled).map(rows => rows.length), [7, 7, 6]);
 assert.deepEqual(sampled.a[0], {value: {i: 0}, record_id: "0", sort_key: "0"});
