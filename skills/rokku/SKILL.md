@@ -13,11 +13,12 @@ Run `rokku whoami`. If it fails, ask the user to run `rokku login` themselves.
 
 ## Two ways to get things done
 
-- **Direct commands** for what has a command: Creations (`create`, `pull`, `check`, `push`, `versions`, `trash`, `untrash`, `share`, `usage`), `data`, `call`, `home`, `theme`, `avatar`, `automation`, `task`, `connector`, `key`, `model`, `memory`, `export`, `chat`, `billing`.
+- **Direct commands** for what has a command: Creations (`create`, `pull`, `check`, `push`, `versions`, `trash`, `untrash`, `share`, `usage`), `data`, `call`, `home`, `theme`, `avatar`, `automation`, `task`, `connector`, `key`, `model`, `memory`, `export`, `chat`, `billing`, `handoff`.
 - **`rokku ask "…"`** for anything Rokku can do that has no command here, including what runs on the user's phone. It sends the message as the user and prints the agent's reply. Some actions need the user to confirm on their phone; `rokku ask` waits for that. Say in the message that it comes from a coding agent on the user's laptop, and send only what the user asked to hand over.
 
 ## Rules
 
+- When you finish a whole piece of work on the user's account, run rokku handoff "…" once, with a sentence or two on what you did and why. It wakes Rokku with your note and the list of account changes, which Rokku gets on its own; other commands don't wake it. Don't hand off after each change, and don't use rokku say or rokku ask for this: they speak as the user.
 - Secrets: never ask the user for a key, token or password, and never put one in a command, file, record or message. Commands that need one (`secret set`, `key add`, `key rotate`, connecting with a key) prompt the user; ask the user to run them in their own terminal.
 - Changes that cannot be undone ask first. Pass `--yes` only when the user has asked for that exact change.
 - Cards: when `rokku ask` prints a card from the Rokku agent, don't answer it for the user. Tell them what it asks and where to answer: on their phone, or with the `rokku answer <id>` it names in their own terminal.
@@ -59,7 +60,7 @@ Before making a Creation, run rokku guide <dir> and read .rokku/guide/: it is wh
 
 `rokku automation create --file - <<'EOF'` with a definition `{"name": "…", "trigger": {…}, "action": {…}}`:
 
-- `trigger`: `{"kind": "at", "at": "<ISO time with offset>"}`, `{"kind": "cron", "cron": "0 9 * * 1-5", "timezone": "<IANA zone>"}`, or `{"kind": "interval", "every_seconds": N, "starts_at": "<ISO time>"}`.
+- `trigger`: `{"kind": "at", "at": "<ISO time with offset>"}`, `{"kind": "cron", "cron": "0 9 * * 1-5", "timezone": "<IANA zone>"}`, `{"kind": "rrule", "rrule": "FREQ=WEEKLY;BYDAY=MO,WE", "dtstart": "2026-12-09T08:00", "timezone": "<IANA zone>"}` (dtstart is local time as YYYY-MM-DDTHH:MM, without seconds or offset), or `{"kind": "interval", "every_seconds": N, "starts_at": "<ISO time>"}`.
 - `action`: `{"kind": "emit_timer_event", "instruction": "…"}` hands the instruction to the Rokku agent when it fires; `{"kind": "start_task", "title": "…", "description": "…", "instruction": "…"}` starts a background task (the definition then needs `"schema_version": 2`).
 - rrule repeats on calendar days in the user's local time (RFC 5545), such as FREQ=WEEKLY;BYDAY=MO,WE;BYHOUR=8.
 - start_task runs a task each time. Set notify_every_run to true when the user wants every result, such as a reminder; leave it false to hear only about new results and failures.

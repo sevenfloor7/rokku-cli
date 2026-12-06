@@ -21,6 +21,7 @@ import {commands as modelCommands} from "../lib/commands/model.mjs";
 import {commands as memoryCommands} from "../lib/commands/memory.mjs";
 import {commands as chatCommands} from "../lib/commands/chat.mjs";
 import {commands as billingCommands} from "../lib/commands/billing.mjs";
+import {commands as handoffCommands, HANDOFF_HELP} from "../lib/commands/handoff.mjs";
 import {ask, commands as askCommands} from "../lib/commands/ask.mjs";
 import {commands as cardCommands, reportCapabilities} from "../lib/cards.mjs";
 
@@ -30,7 +31,7 @@ const USER_DECISIONS = /\/interactions\/[^/]+\/responses|\/third-party-connectio
 
 // Command groups in lib/commands: each entry is {usage, run(config, positional, flags)}.
 const COMMANDS = {...creationCommands, ...avatarCommands, ...homeCommands, ...themeCommands, ...automationCommands, ...taskCommands,
-  ...connectorCommands, ...keyCommands, ...modelCommands, ...memoryCommands, ...chatCommands, ...billingCommands, ...askCommands, ...cardCommands};
+  ...connectorCommands, ...keyCommands, ...modelCommands, ...memoryCommands, ...chatCommands, ...billingCommands, ...askCommands, ...handoffCommands, ...cardCommands};
 
 // ---------- commands ----------
 const HELP = `rokku — your Rokku account from Claude Code / Codex
@@ -41,6 +42,7 @@ const HELP = `rokku — your Rokku account from Claude Code / Codex
   rokku whoami                                  check the login is still valid
   rokku creations [--trashed] [--raw]           list your creations ("app" = deployed app)
   rokku say "text" | --file prompt.md           send a message to your Rokku agent, as you, without waiting
+  ${handoffCommands.handoff.usage}
 
   rokku data list   <creation> <collection> [--where f=v ...] [--raw]
   rokku data get    <creation> <collection> <id>
@@ -65,7 +67,7 @@ const HELP = `rokku — your Rokku account from Claude Code / Codex
   rokku secret set NAME --from "App Key" --creation A,B   link a model Key stored in Rokku (rokku key list lists them)
   rokku api [GET] </v1/...>                          raw Rokku API read; other methods need --write [--json '{...}' | --file f]
 
-${Object.values(COMMANDS).map(command => `  ${command.usage}`).join("\n")}
+${Object.entries(COMMANDS).filter(([name]) => name !== "handoff").map(([, command]) => `  ${command.usage}`).join("\n")}
 
 --note says in a sentence or two what changed; Rokku keeps it with the version and tells your agent.
 <creation> is an id or a title (reads also accept part of a title; writes need the exact title).
@@ -76,7 +78,7 @@ Exit codes: 0 ok, 1 error, 2 not yet (data/task wait, data watch), 3 not logged 
 function commandHelp(command) {
   const lines = COMMANDS[command] ? [`  ${COMMANDS[command].usage}`] :
     HELP.split("\n").filter(line => line.trim().startsWith(`rokku ${command} `) || line.trim() === `rokku ${command}`);
-  return lines.length ? `rokku ${command}\n${lines.join("\n")}${command === "theme" ? "\nRokku's avatar is not part of the theme: to change it, use rokku avatar." : command === "avatar" ? `\n${AVATAR_HELP}` : ""}` : HELP;
+  return lines.length ? `rokku ${command}\n${lines.join("\n")}${command === "theme" ? "\nRokku's avatar is not part of the theme: to change it, use rokku avatar." : command === "avatar" ? `\n${AVATAR_HELP}` : command === "handoff" ? `\n${HANDOFF_HELP}` : ""}` : HELP;
 }
 
 async function login(flags) {

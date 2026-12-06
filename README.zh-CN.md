@@ -32,6 +32,8 @@ Rokku 是 iPhone 上的个人 AI 助手。装上这个 CLI 后，电脑上的编
 | 聊天、记忆和账户 | 读、搜索、删除聊天消息；只读查看 Rokku 记住的内容；查看套餐和额度；导出账号 |
 | 你的 Rokku Agent | `rokku ask` 发消息并实时显示回复。没有直接命令的事都能交给它，包括在手机上才能做的事（日历、提醒、照片等）；需要你确认时，卡片会出现在手机上 |
 
+做完一整件事后，跑一次 rokku handoff "…"，用一两句话说做了什么、为什么。它会叫醒 Rokku，带上你的说明和账号改动清单（清单 Rokku 自己会拿到）；其他命令不会叫醒它。别每改一项就交接一次，也别用 rokku say 或 rokku ask 来说这件事：它们是以用户的身份说话。
+
 Rokku 的形象（头像）不属于主题：主题只管 App 的样子，任何主题项（包括 Character）都换不了头像。换头像用 rokku avatar：generate 先出最多 3 张候选（用描述、用 --image 附参考图，或两者都给），use <候选 id> 把选中的那张做成 Rokku 的头像；use --describe "…" 跳过候选直接做。每次要几分钟，会用掉 Rokku 额度；重新选回以前用过的候选不花钱，也很快。已经有画好的图，用 rokku avatar upload <文件夹 | 图片.png> 直接换上，马上生效、不花钱（尺寸见 rokku help avatar）。Rokku 从下一次回复起就知道自己的新形象。想换回默认形象，用 rokku ask 跟 Rokku 说。
 共享：rokku share <作品> --on 生成共享码，别人在 Rokku App 里用它加入后就能打开这个作品。
 
@@ -110,6 +112,7 @@ rokku pull "Reading List" ./reading-list          # 下载源码
 rokku push "Reading List" ./reading-list --note "按月份给书分组"
 rokku home add "Reading List" --size m            # 放上首页
 rokku ask "晚上把主题调得暖一点"                    # 交给 Rokku Agent 去办
+rokku handoff "阅读清单改成按月份分组，并放上了首页"   # 做完一整件事，叫醒 Rokku 告诉它
 ```
 
 运行 `rokku help` 查看全部命令和参数，或运行 `rokku help task` 查看单个命令。`rokku ask --image <file>` 可随消息发送图片，最多 4 张。完整的命令清单见[英文说明](README.md#commands)。

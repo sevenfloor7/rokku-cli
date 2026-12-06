@@ -40,6 +40,8 @@ const {tools} = (await call("tools/list")).result;
 assert.ok(tools.some(tool => tool.name === "rokku_ask") && tools.some(tool => tool.name === "rokku_trash"));
 assert.ok(tools.some(t => t.name === "rokku_avatar") && tools.some(t => t.name === "rokku_share"));
 assert.ok(!tools.some(t => ["rokku_link", "rokku_shared"].includes(t.name)));
+assert.equal(tools.find(t => t.name === "rokku_handoff")?.description, "When a whole piece of work on the user's account is done, wake Rokku with a sentence or two on what you did and why (at most 2000 characters). Rokku gets the list of account changes on its own, so don't list them, and hand off once, not after each change. Other tools only record changes. Use this, not rokku_ask, to tell Rokku what you changed. Args: <text>, or the text in stdin.");
+assert.match(tools.find(t => t.name === "rokku_automation")?.description ?? "", /kind: at\|cron\|rrule\|interval/);
 assert.ok(!tools.some(tool => /login|api|mcp/.test(tool.name)), "login, raw api and mcp are not tools");
 assert.equal(tools.find(t => t.name === "rokku_card_guide")?.description, "Write what the Rokku agent reads before it makes a Home card into <dir>/.rokku/card-guide/: how a card should look, the card contract, every component with its props, and the user's current theme. Read the files before writing Card.tsx. Args: <dir>.");
 assert.equal(tools.find(t => t.name === "rokku_guide")?.description, "Write what the Rokku agent reads before it makes a Creation into <dir>/.rokku/guide/: the guide topics, an example page and Worker, and the platform's data-client.js and records-worker.mjs. Args: [<dir>].");
