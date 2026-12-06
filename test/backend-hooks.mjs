@@ -39,7 +39,12 @@ const UPLOAD = "POST /v1/agents/{agent_id}/avatar/uploads";
 const uploadStates = {idle: 6, thinking: 6, working: 6, blocked: 6, hello: 4};
 const uploaded = {task_id: "uploaded", operation: "upload", state: "completed", avatar_version: 12, candidates: [], failure: null};
 const uploadUsage = "Usage: rokku avatar upload <folder | picture.png> [--name <name>] [--style illustration|pixel|grid]";
-const uploadHelp = "Making an avatar takes a few minutes and uses the user's Rokku credits. upload publishes pictures you already have, at once and for free: a folder with base.png and the strips idle.png, thinking.png, working.png, blocked.png and hello.png (RGBA PNG frames of 288×288 side by side, 6 per strip and 4 for hello; transparent background; 8 px clear at the top and 6 px at each side), as rokku avatar show --save writes them, or one such 288×288 picture used for every frame. To go back to the default look, ask Rokku with rokku ask.";
+const uploadHelp = `Making an avatar takes a few minutes and uses the user's Rokku credits. upload publishes pictures you already have, at once and for free. Give it either:
+- a folder, as rokku avatar show --save writes it: base.png plus the strips idle.png, thinking.png, working.png and blocked.png (6 frames each) and hello.png (4 frames), frames 288×288 side by side; or
+- one 288×288 picture, used for every frame.
+Every picture is an RGBA PNG with a transparent background, leaving 8 px clear at the top and 6 px at each side.
+--style says how the App scales the frames: illustration (the default) smooths them, pixel and grid keep hard pixel edges; it doesn't redraw anything. --name is stored with the avatar's files and doesn't rename Rokku.
+To go back to the default look, ask Rokku with rokku ask.`;
 const tooLargeMessage = "The pictures add up to more than 16 MB; make them smaller.";
 const marginMessage = "keep the top 8 px and 6 px at each side fully transparent (half-body framing).";
 const rgbaMessage = file => `${file} must be an RGBA PNG (8 bits per channel, not interlaced).`;
