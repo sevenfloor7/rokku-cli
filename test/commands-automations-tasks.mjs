@@ -57,11 +57,12 @@ assert.equal(finished.code, 1); assert.match(finished.stderr, /failed and takes 
 await run(["task", "message", BIG.task_id, "use", "the", "short", "version"]);
 assert.deepEqual(last("POST /v1/agents/{agent_id}/tasks/{task_id}/messages").body, {instruction: "use the short version"});
 const cancelled = (await run(["task", "cancel", TASK.task_id])).stdout;
-assert.match(cancelled, /cancelled/); assert.doesNotMatch(cancelled, /retry/, "a cancelled task can't be retried");
+assert.equal(cancelled, 'Summarize: cancelled. To do it again, run the command that started it again, or ask Rokku: rokku ask "…"');
 assert.match((await run(["task", "retry", TASK.task_id])).stdout, /as task t2/);
 assert.deepEqual(last("POST /v1/agents/{agent_id}/tasks/{task_id}/retry").body, {expected_version: 9});
 const notFailed = await run(["task", "retry", BIG.task_id]);
-assert.equal(notFailed.code, 1); assert.match(notFailed.stderr, /only a failed task can be retried/);
+assert.equal(notFailed.code, 1);
+assert.equal(notFailed.stderr, 'rokku: Big report is running; only a failed task can be retried. To do it again, run the command that started it again, or ask Rokku: rokku ask "…"');
 assert.equal((await run(["task", "show"])).code, 64);
 
 // Waiting returns the same task detail as show, including artifact availability.

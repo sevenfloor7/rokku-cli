@@ -7,6 +7,22 @@ import {join, resolve} from "node:path";
 import {createServer} from "node:http";
 import {pathToFileURL} from "node:url";
 import {fakeApi, failure} from "./fake-api.mjs";
+import {printProblems} from "../lib/source.mjs";
+
+const originalStderrWrite = process.stderr.write;
+let problemsOutput = "";
+process.stderr.write = text => { problemsOutput += text; return true; };
+try {
+  printProblems({errors: [{path: "Card.tsx", message: "bad prop"}, {path: "Other.tsx", message: "bad import"}],
+    warnings: [{path: "Card.tsx", message: "unused"}]});
+  assert.equal(problemsOutput, "error  Card.tsx bad prop\nerror  Other.tsx bad import\n" +
+    "Card components and props: run rokku card-guide <dir> and read <dir>/.rokku/card-guide/RN/Components.d.ts\nwarn   Card.tsx unused\n");
+  problemsOutput = "";
+  printProblems({errors: [{path: "index.html", message: "bad html"}], warnings: [{path: "Card.tsx", message: "unused"}]});
+  assert.equal(problemsOutput, "error  index.html bad html\nwarn   Card.tsx unused\n");
+} finally {
+  process.stderr.write = originalStderrWrite;
+}
 
 const PING = {artifact_id: randomUUID(), title: "Ping", latest_version: 3, lifecycle_revision: 4, lifecycle_state: "active", app_url: null};
 const OLD = {artifact_id: randomUUID(), title: "Old", latest_version: 1, lifecycle_revision: 2, lifecycle_state: "trashed", can_restore: true};
@@ -121,6 +137,7 @@ const api = await fakeApi({
   [CHECK_NEW]: () => ({errors: checkErrors, warnings: [], render: checkRender}),
 });
 const {run, last} = api;
+assert.match((await run(["help", "home"])).stdout, /s icon \(shows manifest icon_symbol instead of Card\.tsx\); m card; l wide card/);
 
 // creations
 assert.match((await run(["trash", "Ping"])).stdout, /in the trash until 2026-12-17/);

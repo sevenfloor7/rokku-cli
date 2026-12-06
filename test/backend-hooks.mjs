@@ -56,6 +56,7 @@ test("avatar generate polls all active states and downloads attachment ids", asy
     assert.ok(a.last(CREATE).headers["idempotency-key"]);
     assert.equal(a.last(CONTENT).params.attachment_id, "download-me");
     assert.equal(a.last(CONTENT).headers.authorization, "Bearer a");
+    assert.equal(result.stdout.split("\n")[1], "Task task-123456. Stopping this command doesn't stop the task; to stop it: rokku task cancel task-123456");
     assert.match(result.stdout, /Only 1 of 2 candidates passed Rokku's checks\./);
     assert.match(result.stdout, /candidate-1.png  \(use it: rokku avatar use pick-me\)/);
     assert.ok(result.stdout.endsWith("Nothing changes until you pick one."));
@@ -66,6 +67,7 @@ test("avatar default count omitted, completed with no candidates", async () => {
   await withApi({[CREATE]: () => ({task_id: "empty", operation: "generate", state: "completed", candidates: []})}, async a => {
     const result = await a.run(["avatar", "generate", "cat"]);
     assert.equal(result.code, 1);
+    assert.equal(result.stdout.split("\n")[1], "Task empty. Stopping this command doesn't stop the task; to stop it: rokku task cancel empty");
     assert.match(result.stdout, /Making 3 avatar candidates/);
     assert.deepEqual(a.last(CREATE).body, {operation: "generate", description: "cat"});
     assert.match(result.stderr, /None of the candidates passed Rokku's checks; nothing changed\. Try again, perhaps with a different description or picture\./);
@@ -76,6 +78,8 @@ for (const args of [["use", "pick-me"], ["use", "--describe", "cat"], ["wait", "
   const task = {task_id: "selected", state: "completed", operation: "select", avatar_version: 9};
   await withApi({[CREATE]: () => task, [TASK]: () => task}, async a => {
     const result = await a.run(["avatar", ...args]); success(result);
+    if (args[0] === "use") assert.equal(result.stdout.split("\n")[1], "Task selected. Stopping this command doesn't stop the task; to stop it: rokku task cancel selected");
+    else assert.doesNotMatch(result.stdout, /Stopping this command/);
     assert.ok(result.stdout.endsWith("Rokku's new avatar is live (version 9). Rokku sees it from its next reply."));
     if (args[0] === "use") assert.deepEqual(a.last(CREATE).body, args[1] === "pick-me" ? {operation: "select", candidate_id: "pick-me"} : {operation: "select", description: "cat"});
   });
