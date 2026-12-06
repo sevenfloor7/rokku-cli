@@ -26,6 +26,8 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 | Chat, memory and account | Read, search and delete chat messages; read what Rokku remembers (read-only); see your plan and credits; export your account |
 | Your Rokku agent | `rokku ask` sends a message and streams the reply. Use it for anything without a direct command, including things that run on your phone (calendar, reminders, photos and so on); when your phone needs to confirm, the card shows up there |
 
+When you finish a whole piece of work on the user's account, run rokku handoff "…" once, with a sentence or two on what you did and why. It wakes Rokku with your note and the list of account changes, which Rokku gets on its own; other commands don't wake it. Don't hand off after each change, and don't use rokku say or rokku ask for this: they speak as the user.
+
 Rokku's look: its avatar is not part of the theme. The theme styles the App, and no theme key (Character included) changes the avatar. To change the avatar, use rokku avatar: generate draws up to 3 candidates (from a description, a reference picture with --image, or both), and use <candidate_id> makes the chosen one Rokku's avatar; use --describe "…" skips the candidates. Each takes a few minutes and uses the user's Rokku credits, except picking a candidate that was Rokku's avatar before, which is quick and free. To use pictures you already have, rokku avatar upload <folder | picture.png> publishes them at once and for free (rokku help avatar gives the sizes). Rokku sees its new avatar from its next reply. To go back to the default look, ask Rokku with rokku ask.
 Sharing: rokku share <creation> --on gives a code; people who join with it in the Rokku App can open the creation.
 
@@ -113,6 +115,7 @@ Run `rokku help` for every command and flag.
 ```
 rokku login | logout | whoami | mcp
 rokku ask "text" | --file f [--image <file>]... [--no-wait] [--timeout S]    message your Rokku agent as you; streams its reply
+rokku handoff "<what you did>" | --file note.md | -   when a whole piece of work is done, wake Rokku with your note and the account changes
 rokku answer <card id>                                   answer a card from your Rokku agent, in a terminal
 rokku chat [--last 6] [--full] [--ids]                   read your Rokku agent's latest replies
 rokku chat search <text> | delete <message id>...        search your chat; delete messages (you run it yourself)

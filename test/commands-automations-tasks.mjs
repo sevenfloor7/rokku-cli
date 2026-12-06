@@ -30,7 +30,7 @@ const definition = {schema_version: 2, name: "Weekly", trigger: {kind: "cron", c
 assert.match((await run(["automation", "create"], JSON.stringify(definition))).stdout, /Created "Weekly"/);
 assert.deepEqual(last("POST /v1/agents/{agent_id}/automations").body, {conversation_id: CONVERSATION, definition});
 const recurring = {schema_version: 2, name: "Twice weekly", trigger: {kind: "rrule", rrule: "FREQ=WEEKLY;BYDAY=MO,WE",
-  dtstart: "2026-12-07T08:00:00", timezone: "Asia/Shanghai"},
+  dtstart: "2026-12-07T08:00", timezone: "Asia/Shanghai"},
 action: {kind: "start_task", title: "Review", description: "Weekly review", instruction: "Summarize", notify_every_run: true}};
 assert.equal((await run(["automation", "create", "--json", JSON.stringify(recurring)])).code, 0);
 assert.deepEqual(last("POST /v1/agents/{agent_id}/automations").body, {conversation_id: CONVERSATION, definition: recurring});
