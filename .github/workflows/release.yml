@@ -1,0 +1,48 @@
+name: Release
+# Push a tag vX.Y.Z (matching package.json) to publish rokku-cli to npm.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm provenance, and npm trusted publishing once it is set up
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Tag matches package.json
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+      - name: Tagged commit is on master
+        run: |
+          git fetch --no-tags origin master
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::$GITHUB_REF_NAME is not on master"; exit 1; }
+      - name: Version not already published
+        run: |
+          if npm view "rokku-cli@$(node -p 'require("./package.json").version')" version 2>/dev/null | grep -q .; then
+            echo "::error::This version is already on npm; bump package.json first"
+            exit 1
+          fi
+      - name: Package installs and runs
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          npm install -g --prefix "$RUNNER_TEMP/prefix" "$RUNNER_TEMP"/rokku-cli-*.tgz
+          "$RUNNER_TEMP/prefix/bin/rokku" help | grep -q "rokku ask"
+      # prepublishOnly runs npm test first.
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

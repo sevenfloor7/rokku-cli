@@ -41,3 +41,14 @@ npm run gen:routes -- path/to/public.json && npm test
 - Text that coding agents read (the skill, `agents/AGENTS.md`, MCP tool descriptions) is English only. Keep it short.
 - Secrets never go in command arguments, logs or URLs.
 - `npm test` must pass.
+
+## Releases
+
+rokku-cli is published to npm by `.github/workflows/release.yml`:
+
+```bash
+npm version patch   # or minor / major: bumps package.json, commits, tags vX.Y.Z
+git push origin master --follow-tags
+```
+
+Do this on master after the change is merged. The workflow checks that the tag matches `package.json`, that the commit is on master and that the version is new, runs the tests, and publishes with provenance. It uses the repository secret `NPM_TOKEN`, a granular npm token from the `rokku-ai` account with read and write access to packages. Nobody publishes from a laptop.
