@@ -38,14 +38,13 @@ When you change a Creation from your laptop, your Rokku agent can see it: each v
 ## Install
 
 ```bash
-git clone https://github.com/sevenfloor7/rokku-cli
-npm install -g ./rokku-cli
+npm install -g rokku-cli
 ```
 
 To update later:
 
 ```bash
-git -C rokku-cli pull && npm install -g ./rokku-cli
+npm install -g rokku-cli@latest
 ```
 
 To uninstall: `npm uninstall -g rokku-cli`.
@@ -68,10 +67,10 @@ rokku whoami
 
 ### Claude Code
 
-Install the skill (run this from the folder where you cloned the repo):
+Install the skill (it ships inside the npm package, so updating the CLI updates the skill too):
 
 ```bash
-mkdir -p ~/.claude/skills && ln -s "$PWD/rokku-cli/skills/rokku" ~/.claude/skills/rokku
+mkdir -p ~/.claude/skills && ln -s "$(npm root -g)/rokku-cli/skills/rokku" ~/.claude/skills/rokku
 ```
 
 Or use the CLI as MCP tools:
@@ -82,7 +81,7 @@ claude mcp add rokku -- rokku mcp
 
 ### Codex
 
-Append `agents/AGENTS.md` to `~/.codex/AGENTS.md` (or to a project's `AGENTS.md`), or add the MCP server:
+Append `agents/AGENTS.md` (installed at `$(npm root -g)/rokku-cli/agents/AGENTS.md`) to `~/.codex/AGENTS.md` (or to a project's `AGENTS.md`), or add the MCP server:
 
 ```bash
 codex mcp add rokku -- rokku mcp
