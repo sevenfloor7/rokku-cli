@@ -44,14 +44,13 @@ Rokku 的形象（头像）不属于主题：主题只管 App 的样子，任何
 ## 安装
 
 ```bash
-git clone https://github.com/sevenfloor7/rokku-cli
-npm install -g ./rokku-cli
+npm install -g rokku-cli
 ```
 
 更新：
 
 ```bash
-git -C rokku-cli pull && npm install -g ./rokku-cli
+npm install -g rokku-cli@latest
 ```
 
 卸载：`npm uninstall -g rokku-cli`。
@@ -74,10 +73,10 @@ rokku whoami
 
 ### Claude Code
 
-在 clone 仓库的那个目录里运行，安装技能：
+安装技能（技能随 npm 包一起安装，更新 CLI 时技能也会一起更新）：
 
 ```bash
-mkdir -p ~/.claude/skills && ln -s "$PWD/rokku-cli/skills/rokku" ~/.claude/skills/rokku
+mkdir -p ~/.claude/skills && ln -s "$(npm root -g)/rokku-cli/skills/rokku" ~/.claude/skills/rokku
 ```
 
 或者把 CLI 作为 MCP 工具接入：
@@ -88,7 +87,7 @@ claude mcp add rokku -- rokku mcp
 
 ### Codex
 
-把 `agents/AGENTS.md` 的内容追加到 `~/.codex/AGENTS.md`（或项目里的 `AGENTS.md`），或者添加 MCP 服务：
+把 `agents/AGENTS.md`（安装在 `$(npm root -g)/rokku-cli/agents/AGENTS.md`）的内容追加到 `~/.codex/AGENTS.md`（或项目里的 `AGENTS.md`），或者添加 MCP 服务：
 
 ```bash
 codex mcp add rokku -- rokku mcp
