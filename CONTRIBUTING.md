@@ -51,4 +51,4 @@ npm version patch   # or minor / major: bumps package.json, commits, tags vX.Y.Z
 git push origin master --follow-tags
 ```
 
-Do this on master after the change is merged. The workflow checks that the tag matches `package.json`, that the commit is on master and that the version is new, runs the tests, and publishes with provenance. It uses the repository secret `NPM_TOKEN`, a granular npm token for the `rokku-ai` account limited to `rokku-cli`. Nobody publishes from a laptop.
+Do this on master after the change is merged. The workflow checks that the tag matches `package.json`, that the commit is on master and that the version is new, runs the tests, and publishes with provenance. It uses the repository secret `NPM_TOKEN`, a granular npm token from the `rokku-ai` account with read and write access to packages. Nobody publishes from a laptop.
