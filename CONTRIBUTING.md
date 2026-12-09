@@ -44,11 +44,10 @@ npm run gen:routes -- path/to/public.json && npm test
 
 ## Releases
 
-rokku-cli is published to npm by `.github/workflows/release.yml`:
+Releases are automatic. `.github/workflows/release.yml` runs on every push to master that changes what ships in the npm package (`bin/`, `lib/`, `skills/`, `agents/`, `package.json`, `README.md`, `LICENSE`). It checks that npm still trusts it, runs the tests, bumps the patch version, pushes a `release: vX.Y.Z` commit and tag to master, and publishes to npm with provenance.
 
-```bash
-npm version patch   # or minor / major: bumps package.json, commits, tags vX.Y.Z
-git push origin master --follow-tags
-```
+- Merge without releasing: put `[skip release]` in the pull request title (or the commit message).
+- Minor or major release: Actions > Release > Run workflow, and pick the bump.
+- Don't change `version` in `package.json` by hand, and don't publish from a laptop.
 
-Do this on master after the change is merged. The workflow checks that npm still trusts it, that the tag matches `package.json`, that the commit is on master and that the version is new, runs the tests, and publishes with provenance. It uses npm Trusted Publishing (GitHub OIDC), so no npm token is stored: on npmjs.com, `rokku-cli` > Settings > Trusted Publisher names this repository and `release.yml`. The same check runs every Monday and can be run by hand from the Actions tab. Nobody publishes from a laptop.
+Publishing uses npm Trusted Publishing (GitHub OIDC), so no npm token is stored: on npmjs.com, `rokku-cli` > Settings > Trusted Publisher names this repository and `release.yml`, so the file must keep that name. Every Monday the workflow only checks that npm still trusts it.
