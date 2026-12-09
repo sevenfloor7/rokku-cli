@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  schedule:
+    - cron: "0 1 * * 1" # Mondays: check NPM_TOKEN still works, so an expired token shows up before a release
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -20,7 +23,31 @@ jobs:
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
+      - name: NPM_TOKEN is set and still valid
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          fix="Create a new granular access token for the rokku-ai account on npmjs.com (Access Tokens, read and write on packages) and save it as the repository secret NPM_TOKEN (Settings > Secrets and variables > Actions)."
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error title=NPM_TOKEN missing::The repository secret NPM_TOKEN is not set or not visible to this workflow (it must be a repository secret named exactly NPM_TOKEN). $fix"
+            exit 1
+          fi
+          if ! user=$(npm whoami 2>"$RUNNER_TEMP/whoami.err"); then
+            cat "$RUNNER_TEMP/whoami.err"
+            if grep -qE "E401|E403|ENEEDAUTH|Unauthorized|expired|revoked" "$RUNNER_TEMP/whoami.err"; then
+              echo "::error title=NPM_TOKEN expired or revoked::npm rejected NPM_TOKEN: it has expired or was revoked. $fix"
+            else
+              echo "::error title=npm unreachable::Could not check NPM_TOKEN with npm whoami (see the log above); this is probably not the token."
+            fi
+            exit 1
+          fi
+          if [ "$user" != "rokku-ai" ]; then
+            echo "::error title=NPM_TOKEN wrong account::NPM_TOKEN belongs to npm user '$user', not rokku-ai. $fix"
+            exit 1
+          fi
+          echo "NPM_TOKEN works for npm user $user"
       - name: Tag matches package.json
+        if: github.event_name == 'push'
         run: |
           version=$(node -p 'require("./package.json").version')
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
@@ -28,21 +55,35 @@ jobs:
             exit 1
           fi
       - name: Tagged commit is on master
+        if: github.event_name == 'push'
         run: |
           git fetch --no-tags origin master
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::$GITHUB_REF_NAME is not on master"; exit 1; }
       - name: Version not already published
+        if: github.event_name == 'push'
         run: |
           if npm view "rokku-cli@$(node -p 'require("./package.json").version')" version 2>/dev/null | grep -q .; then
             echo "::error::This version is already on npm; bump package.json first"
             exit 1
           fi
       - name: Package installs and runs
+        if: github.event_name == 'push'
         run: |
           npm pack --pack-destination "$RUNNER_TEMP"
           npm install -g --prefix "$RUNNER_TEMP/prefix" "$RUNNER_TEMP"/rokku-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/rokku" help | grep -q "rokku ask"
       # prepublishOnly runs npm test first.
-      - run: npm publish --provenance --access public
+      - name: Publish
+        if: github.event_name == 'push'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -o pipefail
+          if ! npm publish --provenance --access public 2>&1 | tee "$RUNNER_TEMP/publish.log"; then
+            if grep -qE "E401|ENEEDAUTH" "$RUNNER_TEMP/publish.log"; then
+              echo "::error title=NPM_TOKEN expired or revoked::npm rejected NPM_TOKEN while publishing. Replace the repository secret NPM_TOKEN with a new granular token from the rokku-ai account."
+            elif grep -qE "E403.*(two-factor|Two-factor|2FA|bypass)" "$RUNNER_TEMP/publish.log"; then
+              echo "::error title=NPM_TOKEN cannot publish::npm needs a token with 'Bypass two-factor authentication' (or 2FA/trusted publishing on the account). Replace NPM_TOKEN."
+            fi
+            exit 1
+          fi
