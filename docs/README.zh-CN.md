@@ -1,5 +1,7 @@
 # Rokku CLI
 
+[![npm](https://img.shields.io/npm/v/rokku-cli)](https://www.npmjs.com/package/rokku-cli)
+
 [English](https://github.com/sevenfloor7/rokku-cli/blob/master/README.md)
 
 在终端、Claude Code 和 Codex 里使用你的 [Rokku](https://www.rokku.ai) 账号。
@@ -42,6 +44,8 @@ Rokku 的形象（头像）不属于主题：主题只管 App 的样子，任何
 在电脑上改了作品，你的 Rokku Agent 也会知道：每个版本都附一句改动说明，首页的变化也会记下来。在手机上问它「我刚才在电脑上改了什么？」就能得到回答。
 
 ## 安装
+
+包发布在 npm：[rokku-cli](https://www.npmjs.com/package/rokku-cli)。
 
 需要 Node.js 20.11 或更新版本（运行 `node -v` 查看）。然后：
 
