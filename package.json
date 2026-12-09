@@ -1,6 +1,6 @@
 {
   "name": "rokku-cli",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Use your Rokku account (a personal AI assistant on iPhone) from the terminal, Claude Code, Codex and MCP",
   "license": "MIT",
   "type": "module",
@@ -17,7 +17,13 @@
   "engines": {
     "node": ">=20.11"
   },
-  "keywords": ["rokku", "cli", "claude-code", "codex", "mcp"],
+  "keywords": [
+    "rokku",
+    "cli",
+    "claude-code",
+    "codex",
+    "mcp"
+  ],
   "homepage": "https://github.com/sevenfloor7/rokku-cli#readme",
   "bugs": "https://github.com/sevenfloor7/rokku-cli/issues",
   "repository": {
