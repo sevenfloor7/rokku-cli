@@ -1,5 +1,7 @@
 # Rokku CLI
 
+[![npm](https://img.shields.io/npm/v/rokku-cli)](https://www.npmjs.com/package/rokku-cli)
+
 [中文说明](https://github.com/sevenfloor7/rokku-cli/blob/master/docs/README.zh-CN.md)
 
 Use your [Rokku](https://www.rokku.ai) account from the terminal, Claude Code, and Codex.
@@ -9,6 +11,7 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 - Zero dependencies. Needs Node.js 20.11 or newer.
 - Works as a plain CLI, as a Claude Code skill, as Codex instructions, or as an MCP server.
 - MIT licensed.
+- On npm: [rokku-cli](https://www.npmjs.com/package/rokku-cli).
 
 ## What you can do
 

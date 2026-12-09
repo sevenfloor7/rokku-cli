@@ -44,7 +44,7 @@ npm run gen:routes -- path/to/public.json && npm test
 
 ## Releases
 
-Releases are automatic. `.github/workflows/release.yml` runs on every push to master that changes what ships in the npm package (`bin/`, `lib/`, `skills/`, `agents/`, `package.json`, `README.md`, `LICENSE`). It checks that npm still trusts it, runs the tests, bumps the patch version, pushes a `release: vX.Y.Z` commit and tag to master, and publishes to npm with provenance.
+The package is [rokku-cli on npm](https://www.npmjs.com/package/rokku-cli). Releases are automatic. `.github/workflows/release.yml` runs on every push to master that changes what ships in the npm package (`bin/`, `lib/`, `skills/`, `agents/`, `package.json`, `README.md`, `LICENSE`). It checks that npm still trusts it, runs the tests, bumps the patch version, pushes a `release: vX.Y.Z` commit and tag to master, and publishes to npm with provenance.
 
 - Merge without releasing: put `[skip release]` in the pull request title (or the commit message).
 - Minor or major release: Actions > Release > Run workflow, and pick the bump.
