@@ -37,8 +37,16 @@ When you change a Creation from your laptop, your Rokku agent can see it: each v
 
 ## Install
 
+You need Node.js 20.11 or newer (`node -v` shows yours). Then:
+
 ```bash
 npm install -g rokku-cli
+```
+
+In mainland China, if npm is slow, install from the npmmirror copy instead:
+
+```bash
+npm install -g rokku-cli --registry=https://registry.npmmirror.com
 ```
 
 To update later:
@@ -47,7 +55,9 @@ To update later:
 npm install -g rokku-cli@latest
 ```
 
-To uninstall: `npm uninstall -g rokku-cli`.
+`npm ls -g rokku-cli` shows the version you have. To uninstall: `npm uninstall -g rokku-cli`.
+
+Installed from a `git clone` before? Run `npm install -g rokku-cli` once (it replaces the clone install), run the skill command below again, and then you can delete the clone.
 
 ## Log in
 
@@ -70,7 +80,7 @@ rokku whoami
 Install the skill (it ships inside the npm package, so updating the CLI updates the skill too):
 
 ```bash
-mkdir -p ~/.claude/skills && ln -s "$(npm root -g)/rokku-cli/skills/rokku" ~/.claude/skills/rokku
+mkdir -p ~/.claude/skills && ln -sfn "$(npm root -g)/rokku-cli/skills/rokku" ~/.claude/skills/rokku
 ```
 
 Or use the CLI as MCP tools:
@@ -81,7 +91,13 @@ claude mcp add rokku -- rokku mcp
 
 ### Codex
 
-Append `agents/AGENTS.md` (installed at `$(npm root -g)/rokku-cli/agents/AGENTS.md`) to `~/.codex/AGENTS.md` (or to a project's `AGENTS.md`), or add the MCP server:
+Add the Rokku instructions to Codex. This copies the instructions of the version you have; after an update, delete the old Rokku part of `~/.codex/AGENTS.md` before running it again (the MCP server below needs no such step):
+
+```bash
+mkdir -p ~/.codex && cat "$(npm root -g)/rokku-cli/agents/AGENTS.md" >> ~/.codex/AGENTS.md
+```
+
+Or add the MCP server:
 
 ```bash
 codex mcp add rokku -- rokku mcp
@@ -175,6 +191,7 @@ The CLI itself and your coding agent's own usage don't count toward Rokku. Work 
 
 ## Troubleshooting
 
+- **`EACCES` / permission denied during `npm install -g`.** Your Node was installed system-wide. Don't use `sudo`; install Node with [nvm](https://github.com/nvm-sh/nvm) or Homebrew (`brew install node`) and run the install again.
 - **`rokku: command not found`.** npm's global bin folder isn't on your `PATH`. Run `npm prefix -g` and add its `bin` folder to `PATH`.
 - **Behind a proxy.** The CLI follows `HTTPS_PROXY` / `HTTP_PROXY` on Node 24.14+ and 25.4+. On Node 22.21+ and 24.0–24.13, also set `NODE_USE_ENV_PROXY=1`. Older Node can't use a proxy, and the CLI says so when Rokku is unreachable.
 - **Push says the Creation changed.** Someone (or your Rokku agent) published a newer version. Run `rokku pull` again and redo your change on top.
