@@ -48,6 +48,8 @@ Releases are automatic. `.github/workflows/release.yml` runs on every push to ma
 
 - Merge without releasing: put `[skip release]` in the pull request title (or the commit message).
 - Minor or major release: Actions > Release > Run workflow, and pick the bump.
-- Don't change `version` in `package.json` by hand, and don't publish from a laptop.
+- Don't change `version` in `package.json` by hand, and don't publish from a laptop. After a release, `git pull` picks up the bot's `release: vX.Y.Z` commit.
+- A change to `README.md` alone also releases, since the README is the npm page. Merging several pull requests as one release: put `[skip release]` in all but the last.
+- If a release fails, the Actions run says why; nothing reaches npm unless every check passed.
 
 Publishing uses npm Trusted Publishing (GitHub OIDC), so no npm token is stored: on npmjs.com, `rokku-cli` > Settings > Trusted Publisher names this repository and `release.yml`, so the file must keep that name. Every Monday the workflow only checks that npm still trusts it.

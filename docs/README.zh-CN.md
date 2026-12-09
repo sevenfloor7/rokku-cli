@@ -43,8 +43,16 @@ Rokku 的形象（头像）不属于主题：主题只管 App 的样子，任何
 
 ## 安装
 
+需要 Node.js 20.11 或更新版本（运行 `node -v` 查看）。然后：
+
 ```bash
 npm install -g rokku-cli
+```
+
+在中国大陆，如果 npm 很慢，可以从 npmmirror 镜像安装：
+
+```bash
+npm install -g rokku-cli --registry=https://registry.npmmirror.com
 ```
 
 更新：
@@ -53,7 +61,9 @@ npm install -g rokku-cli
 npm install -g rokku-cli@latest
 ```
 
-卸载：`npm uninstall -g rokku-cli`。
+`npm ls -g rokku-cli` 显示当前装的版本。卸载：`npm uninstall -g rokku-cli`。
+
+以前是用 `git clone` 装的？运行一次 `npm install -g rokku-cli`（会替换掉之前的安装），再运行一遍下面安装技能的命令，之后就可以删掉 clone 下来的目录。
 
 ## 登录
 
@@ -76,7 +86,7 @@ rokku whoami
 安装技能（技能随 npm 包一起安装，更新 CLI 时技能也会一起更新）：
 
 ```bash
-mkdir -p ~/.claude/skills && ln -s "$(npm root -g)/rokku-cli/skills/rokku" ~/.claude/skills/rokku
+mkdir -p ~/.claude/skills && ln -sfn "$(npm root -g)/rokku-cli/skills/rokku" ~/.claude/skills/rokku
 ```
 
 或者把 CLI 作为 MCP 工具接入：
@@ -87,7 +97,13 @@ claude mcp add rokku -- rokku mcp
 
 ### Codex
 
-把 `agents/AGENTS.md`（安装在 `$(npm root -g)/rokku-cli/agents/AGENTS.md`）的内容追加到 `~/.codex/AGENTS.md`（或项目里的 `AGENTS.md`），或者添加 MCP 服务：
+把 Rokku 的说明加进 Codex。这条命令复制的是当前版本的说明；更新 CLI 后，先删掉 `~/.codex/AGENTS.md` 里旧的 Rokku 部分，再运行一次（下面的 MCP 方式不需要这一步）：
+
+```bash
+mkdir -p ~/.codex && cat "$(npm root -g)/rokku-cli/agents/AGENTS.md" >> ~/.codex/AGENTS.md
+```
+
+或者添加 MCP 服务：
 
 ```bash
 codex mcp add rokku -- rokku mcp
@@ -137,6 +153,7 @@ CLI 本身和编程 Agent 自己的用量不算 Rokku 的额度。Rokku 替你�
 
 ## 常见问题
 
+- **`npm install -g` 报 `EACCES` 或权限不足：** 你的 Node 是装在系统目录里的。不要用 `sudo`，改用 [nvm](https://github.com/nvm-sh/nvm) 或 Homebrew（`brew install node`）安装 Node，再重新安装。
 - **`rokku: command not found`：** npm 的全局 bin 目录不在 `PATH` 里。运行 `npm prefix -g`，把它下面的 `bin` 目录加进 `PATH`。
 - **在代理后面：** 在 Node 24.14+ 和 25.4+ 上，CLI 会直接使用 `HTTPS_PROXY` / `HTTP_PROXY`；在 Node 22.21+ 和 24.0–24.13 上，还要设置 `NODE_USE_ENV_PROXY=1`。更老的 Node 用不了代理，连不上 Rokku 时会说明。
 - **推送时提示作品已经变了：** 有人或你的 Rokku Agent 发布了更新的版本。先重新 `rokku pull`，再把你的改动加上去。
