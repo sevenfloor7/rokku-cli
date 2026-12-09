@@ -61,7 +61,7 @@ npm install -g rokku-cli --registry=https://registry.npmmirror.com
 npm install -g rokku-cli@latest
 ```
 
-`npm ls -g rokku-cli` 显示当前装的版本。卸载：`npm uninstall -g rokku-cli`。
+`rokku --version` 显示当前装的版本。卸载：`npm uninstall -g rokku-cli`。
 
 以前是用 `git clone` 装的？运行一次 `npm install -g rokku-cli`（会替换掉之前的安装），再运行一遍下面安装技能的命令，之后就可以删掉 clone 下来的目录。
 

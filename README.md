@@ -55,7 +55,7 @@ To update later:
 npm install -g rokku-cli@latest
 ```
 
-`npm ls -g rokku-cli` shows the version you have. To uninstall: `npm uninstall -g rokku-cli`.
+`rokku --version` shows the version you have. To uninstall: `npm uninstall -g rokku-cli`.
 
 Installed from a `git clone` before? Run `npm install -g rokku-cli` once (it replaces the clone install), run the skill command below again, and then you can delete the clone.
 

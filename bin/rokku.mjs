@@ -40,6 +40,7 @@ const HELP = `rokku — your Rokku account from Claude Code / Codex
   rokku logout                                  revoke this laptop's session
   rokku mcp                                     run as an MCP server on stdio (for Claude Code, Codex and other agents)
   rokku whoami                                  check the login is still valid
+  rokku --version                               show the installed version (also -v)
   rokku creations [--trashed] [--raw]           list your creations ("app" = deployed app)
   rokku say "text" | --file prompt.md           send a message to your Rokku agent, as you, without waiting
   ${handoffCommands.handoff.usage}
@@ -226,10 +227,19 @@ function checkFlags(command, flags) {
   if (unknown.length) usage(`rokku ${command} has no ${unknown.map(name => `--${name}`).join(", ")}. Run: rokku help ${command}`);
 }
 
+// Commands main() handles itself; the rest are COMMANDS and SOURCE_COMMANDS.
+const SOURCE_COMMANDS = ["create", "push", "check", "pull", "secret", "versions", "card-guide", "guide"];
+const MAIN_COMMANDS = ["login", "logout", "mcp", "whoami", "creations", "say", "call", "data", "api"];
+const isCommand = command => Object.hasOwn(COMMANDS, command) || SOURCE_COMMANDS.includes(command) || MAIN_COMMANDS.includes(command);
+const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   if (!command || command === "--help") return print(HELP);
   if (command === "help") return print(rest[0] ? commandHelp(rest[0]) : HELP);
+  if (["--version", "-v", "version"].includes(command)) return print(`rokku ${VERSION}`);
+  // An unknown command is reported as unknown, not as "not logged in".
+  if (!isCommand(command)) usage(`Unknown command "${command}". Run: rokku help`);
   // `say` takes its text verbatim, even if it starts with "--".
   const {positional, flags, missing = []} = command === "say" && rest[0] !== "--file" ? {positional: rest, flags: {}} : parseFlags(rest);
   if (flags.help) return print(commandHelp(command));
@@ -279,7 +289,7 @@ async function main() {
   }
   if (command === "data") return dataCommand(config, positional, flags);
   if (Object.hasOwn(COMMANDS, command)) return COMMANDS[command].run(config, positional, flags);
-  if (["create", "push", "check", "pull", "secret", "versions", "card-guide", "guide"].includes(command)) {
+  if (SOURCE_COMMANDS.includes(command)) {
     await sourceCommand(config, command, positional, flags);
     return;
   }
