@@ -1,10 +1,11 @@
 name: Release
 # Push a tag vX.Y.Z (matching package.json) to publish rokku-cli to npm.
+# Publishing uses npm Trusted Publishing (GitHub OIDC): no npm token is stored anywhere.
 on:
   push:
     tags: ["v*"]
   schedule:
-    - cron: "0 1 * * 1" # Mondays: check NPM_TOKEN still works, so an expired token shows up before a release
+    - cron: "0 1 * * 1" # Mondays: check npm still trusts this workflow, so a broken setting shows up before a release
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,36 +17,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # npm provenance, and npm trusted publishing once it is set up
+      id-token: write # npm Trusted Publishing and provenance
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
-      - name: NPM_TOKEN is set and still valid
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: npm is new enough for Trusted Publishing
         run: |
-          fix="Create a new granular access token for the rokku-ai account on npmjs.com (Access Tokens, read and write on packages) and save it as the repository secret NPM_TOKEN (Settings > Secrets and variables > Actions)."
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error title=NPM_TOKEN missing::The repository secret NPM_TOKEN is not set or not visible to this workflow (it must be a repository secret named exactly NPM_TOKEN). $fix"
-            exit 1
-          fi
-          if ! user=$(npm whoami 2>"$RUNNER_TEMP/whoami.err"); then
-            cat "$RUNNER_TEMP/whoami.err"
-            if grep -qE "E401|E403|ENEEDAUTH|Unauthorized|expired|revoked" "$RUNNER_TEMP/whoami.err"; then
-              echo "::error title=NPM_TOKEN expired or revoked::npm rejected NPM_TOKEN: it has expired or was revoked. $fix"
-            else
-              echo "::error title=npm unreachable::Could not check NPM_TOKEN with npm whoami (see the log above); this is probably not the token."
-            fi
-            exit 1
-          fi
-          if [ "$user" != "rokku-ai" ]; then
-            echo "::error title=NPM_TOKEN wrong account::NPM_TOKEN belongs to npm user '$user', not rokku-ai. $fix"
-            exit 1
-          fi
-          echo "NPM_TOKEN works for npm user $user"
+          npm_version=$(npm -v)
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$npm_version" ||
+            { echo "::error title=npm too old::Trusted Publishing needs npm 11.5.1 or later; this runner has $npm_version."; exit 1; }
+      - name: npm trusts this workflow
+        run: node .github/scripts/npm-trusted-publisher-check.mjs
       - name: Tag matches package.json
         if: github.event_name == 'push'
         run: |
@@ -72,18 +57,14 @@ jobs:
           npm pack --pack-destination "$RUNNER_TEMP"
           npm install -g --prefix "$RUNNER_TEMP/prefix" "$RUNNER_TEMP"/rokku-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/rokku" help | grep -q "rokku ask"
-      # prepublishOnly runs npm test first.
+      # prepublishOnly runs npm test first. npm exchanges the GitHub OIDC token itself; provenance is automatic.
       - name: Publish
         if: github.event_name == 'push'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -o pipefail
-          if ! npm publish --provenance --access public 2>&1 | tee "$RUNNER_TEMP/publish.log"; then
-            if grep -qE "E401|ENEEDAUTH" "$RUNNER_TEMP/publish.log"; then
-              echo "::error title=NPM_TOKEN expired or revoked::npm rejected NPM_TOKEN while publishing. Replace the repository secret NPM_TOKEN with a new granular token from the rokku-ai account."
-            elif grep -qiE "two-factor authentication or granular access token with bypass 2fa" "$RUNNER_TEMP/publish.log"; then
-              echo "::error title=NPM_TOKEN cannot publish::NPM_TOKEN is valid but not allowed to publish: npm wants a granular token created with 'Bypass two-factor authentication' ticked (or 2FA / trusted publishing on the rokku-ai account). Create a new token with that box ticked and replace the repository secret NPM_TOKEN."
+          if ! npm publish --access public 2>&1 | tee "$RUNNER_TEMP/publish.log"; then
+            if grep -qE "E401|E403|E404|ENEEDAUTH" "$RUNNER_TEMP/publish.log"; then
+              echo "::error title=npm refused the publish::npm did not accept this workflow as a Trusted Publisher for rokku-cli. Check rokku-cli > Settings > Trusted Publisher on npmjs.com (sevenfloor7/rokku-cli, release.yml)."
             fi
             exit 1
           fi
