@@ -1,6 +1,6 @@
 # Rokku CLI
 
-[中文说明](README.zh-CN.md)
+[中文说明](https://github.com/sevenfloor7/rokku-cli/blob/master/docs/README.zh-CN.md)
 
 Use your [Rokku](https://www.rokku.ai) account from the terminal, Claude Code, and Codex.
 
@@ -183,8 +183,8 @@ Exit codes for scripts: 0 ok, 1 error, 2 not yet (`data wait` / `data watch --on
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](https://github.com/sevenfloor7/rokku-cli/blob/master/CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/sevenfloor7/rokku-cli/blob/master/LICENSE)
