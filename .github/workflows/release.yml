@@ -82,8 +82,8 @@ jobs:
           if ! npm publish --provenance --access public 2>&1 | tee "$RUNNER_TEMP/publish.log"; then
             if grep -qE "E401|ENEEDAUTH" "$RUNNER_TEMP/publish.log"; then
               echo "::error title=NPM_TOKEN expired or revoked::npm rejected NPM_TOKEN while publishing. Replace the repository secret NPM_TOKEN with a new granular token from the rokku-ai account."
-            elif grep -qE "E403.*(two-factor|Two-factor|2FA|bypass)" "$RUNNER_TEMP/publish.log"; then
-              echo "::error title=NPM_TOKEN cannot publish::npm needs a token with 'Bypass two-factor authentication' (or 2FA/trusted publishing on the account). Replace NPM_TOKEN."
+            elif grep -qiE "two-factor authentication or granular access token with bypass 2fa" "$RUNNER_TEMP/publish.log"; then
+              echo "::error title=NPM_TOKEN cannot publish::NPM_TOKEN is valid but not allowed to publish: npm wants a granular token created with 'Bypass two-factor authentication' ticked (or 2FA / trusted publishing on the rokku-ai account). Create a new token with that box ticked and replace the repository secret NPM_TOKEN."
             fi
             exit 1
           fi
