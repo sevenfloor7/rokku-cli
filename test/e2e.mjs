@@ -192,6 +192,11 @@ const failsWith = async (code, pattern, ...args) => {
 };
 const S = S_TITLE;
 
+// Before any login: --version needs no account, and an unknown command says so instead of "Not logged in".
+const {version: packageVersion} = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+for (const flag of ["--version", "-v", "version"]) assert.equal(await run(flag), `rokku ${packageVersion}`);
+await failsWith(64, /Unknown command "bogus"/, "bogus");
+await failsWith(3, /Not logged in/, "whoami");
 await assert.rejects(exec(["login", "--email", "x@example.com"], "000000\n"), error => /Invalid code/.test(error.stderr));
 assert.match((await exec(["login", "--email", "x@example.com"], "123456\n")).stdout, /Logged in as x@example.com/);
 assert.match(state.deviceLabel, /^Rokku CLI on /);
