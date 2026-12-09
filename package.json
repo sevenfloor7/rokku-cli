@@ -1,7 +1,7 @@
 {
   "name": "rokku-cli",
-  "version": "0.2.0",
-  "description": "Your Rokku account from Claude Code, Codex and the terminal",
+  "version": "0.2.1",
+  "description": "Use your Rokku account (a personal AI assistant on iPhone) from the terminal, Claude Code, Codex and MCP",
   "license": "MIT",
   "type": "module",
   "bin": {

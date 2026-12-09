@@ -1,6 +1,6 @@
 # Rokku CLI
 
-[English](README.md)
+[English](https://github.com/sevenfloor7/rokku-cli/blob/master/README.md)
 
 在终端、Claude Code 和 Codex 里使用你的 [Rokku](https://www.rokku.ai) 账号。
 
@@ -114,7 +114,7 @@ rokku ask "晚上把主题调得暖一点"                    # 交给 Rokku Age
 rokku handoff "阅读清单改成按月份分组，并放上了首页"   # 做完一整件事，叫醒 Rokku 告诉它
 ```
 
-运行 `rokku help` 查看全部命令和参数，或运行 `rokku help task` 查看单个命令。`rokku ask --image <file>` 可随消息发送图片，最多 4 张。完整的命令清单见[英文说明](README.md#commands)。
+运行 `rokku help` 查看全部命令和参数，或运行 `rokku help task` 查看单个命令。`rokku ask --image <file>` 可随消息发送图片，最多 4 张。完整的命令清单见[英文说明](https://github.com/sevenfloor7/rokku-cli/blob/master/README.md#commands)。
 
 `<creation>` 可以是作品 id 或标题。读取时可以只写标题的一部分；写入时必须写完整标题，这样作品改名后，不会把数据写错到别的作品里。
 
@@ -143,8 +143,8 @@ CLI 本身和编程 Agent 自己的用量不算 Rokku 的额度。Rokku 替你�
 
 ## 参与开发
 
-见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+见 [CONTRIBUTING.md](https://github.com/sevenfloor7/rokku-cli/blob/master/CONTRIBUTING.md)。
 
 ## 许可证
 
-[MIT](LICENSE)
+[MIT](https://github.com/sevenfloor7/rokku-cli/blob/master/LICENSE)
