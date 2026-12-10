@@ -133,6 +133,9 @@ const apiServer = createServer(async (request, response) => {
   }
   if (url.pathname === versionsPath && request.method === "POST") {
     state.versionRequests = (state.versionRequests ?? 0) + 1;
+    if (input.manifest.agent_requests?.some(item => item.request_id === "unreviewed"))
+      return json(response, 200, {code: 1001, data: null, error: {message: "Artifact source is invalid", details: {kind: "artifact_source_invalid",
+        errors: [{code: "content_invalid", path: "manifest.agent_requests", message: "This page declares agent_requests but does not load the shared browser SDK"}], warnings: [], notes: []}}});
     if (input.expected_latest_version !== state.latest)
       return json(response, 409, {code: 3001, data: null, error: {message: "Artifact version conflict"}});
     assert.equal(input.change_note, "test change");
@@ -342,24 +345,27 @@ await fails(/was not pulled from Team Decisions/, "push", S, fresh, "--note", "t
 assert.match(await run("check", S, fresh), /passes the publication checks/, "check needs no base and no note");
 assert.match(await run("push", S, fresh, "--base", "4", "--note", "test change", "--title", " Team Choices "), /Pushed Team Choices v5 \(renamed from Team Decisions\)/);
 assert.equal(state.pushed.title, "Team Choices");
+// A page that asks Rokku for help publishes from the laptop too; the server reviews it as it does Rokku's.
 state.agentRequestsDeclared = true;
 const requestsPull = await exec(["pull", "team", join(fresh, "requests")]);
-assert.match(requestsPull.stderr, /This Creation's page asks Rokku for help \(agent_requests\), so rokku push can't publish it/);
+assert.doesNotMatch(requestsPull.stderr, /agent_requests/);
 state.agentRequestsDeclared = false;
 const requestManifest = JSON.parse(readFileSync(join(fresh, "manifest.json"), "utf8"));
-requestManifest.agent_requests = [{name: "help"}];
+requestManifest.agent_requests = [{request_id: "help"}];
+writeFileSync(join(fresh, "manifest.json"), JSON.stringify(requestManifest));
+assert.match(await run("check", S, fresh), /passes the publication checks/);
+assert.match(await run("push", S, fresh, "--base", "5", "--note", "test change"), /Pushed Team Decisions v6/);
+assert.deepEqual(state.pushed.manifest.agent_requests, [{request_id: "help"}]);
+requestManifest.agent_requests = [{request_id: "unreviewed"}];
 writeFileSync(join(fresh, "manifest.json"), JSON.stringify(requestManifest));
 const pushedBefore = state.latest;
-const versionRequestsBefore = state.versionRequests;
-await failsWith(6, /its manifest declares agent_requests, which only Rokku can publish/, "push", S, fresh, "--base", "5", "--note", "test change");
-await failsWith(6, /its manifest declares agent_requests, which only Rokku can publish/, "check", S, fresh);
+await failsWith(6, /does not load the shared browser SDK[\s\S]*nothing was published/, "push", S, fresh, "--base", "6", "--note", "test change");
 assert.equal(state.latest, pushedBefore);
-assert.equal(state.versionRequests, versionRequestsBefore);
 writeFileSync(join(fresh, "manifest.json"), JSON.stringify({...requestManifest, agent_requests: []}));
 // --force replaces the creation's files, drops the ones this version no longer has, keeps the user's own
 assert.match(await run("pull", "team", pulledDir, "--version", "3", "--force"), /v3/);
 assert.equal(existsSync(join(pulledDir, "old.css")), true);
-assert.match(await run("pull", "team", pulledDir, "--force"), /v5/);
+assert.match(await run("pull", "team", pulledDir, "--force"), /v6/);
 assert.equal(existsSync(join(pulledDir, "old.css")), false, "stale files from an earlier pull are removed");
 assert.equal(readFileSync(join(pulledDir, "notes.txt"), "utf8"), "mine, not the creation's");
 state.corrupt = true;
@@ -375,8 +381,8 @@ symlinkSync("/etc/hosts", join(escaping, "linked.txt"));
 await fails(/symbolic link/, "check", S, escaping, "--note", "test change");
 
 // versions follows every page
-assert.deepEqual((await runJson("versions", "team", "--raw")).map(v => v.artifact_version), [5, 4, 3, 2, 1]);
-assert.match((await run("versions", "team")).split("\n")[1], /^v5 .*on Home/);
+assert.deepEqual((await runJson("versions", "team", "--raw")).map(v => v.artifact_version), [6, 5, 4, 3, 2, 1]);
+assert.match((await run("versions", "team")).split("\n")[1], /^v6 .*on Home/);
 
 // rokku api reads unless told to write
 await fails(/only reads unless you pass --write/, "api", "POST", "/v1/agents/{agent}/widgets");
