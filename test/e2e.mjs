@@ -138,7 +138,7 @@ const apiServer = createServer(async (request, response) => {
     assert.equal(input.change_note, "test change");
     state.pushed = input; state.latest++;
     state.stored[state.latest] = {files: input.files, manifest: input.manifest};
-    return json(response, 200, ok({artifact_id: BOARD, artifact_version: state.latest, title: S_TITLE, deployment: {deployment_state: "prepared"}}));
+    return json(response, 200, ok({artifact_id: BOARD, artifact_version: state.latest, title: input.title ?? S_TITLE, deployment: {deployment_state: "prepared"}}));
   }
   // A file creation: its stored bytes are the file itself, not a source tar.
   const file = new RegExp(`^/v1/agents/${AGENT}/artifacts/${NOTES}/versions/1(/content)?$`).exec(url.pathname);
@@ -333,13 +333,15 @@ const m = JSON.parse(readFileSync(join(pulledDir, "manifest.json"), "utf8"));
 m.assets = ["index.html"]; writeFileSync(join(pulledDir, "manifest.json"), JSON.stringify(m));
 assert.match(await run("push", S, pulledDir, "--note", "test change"), /Pushed Team Decisions v4/);
 assert.equal(state.pushed.expected_latest_version, 3);
+assert.equal(state.pushed.title, undefined, "a push without --title keeps the title");
 assert.deepEqual(Object.keys(state.pushed.files).sort(), ["index.html", "worker.mjs"]);
 await failsWith(4, /newer version than v3/, "push", S, pulledDir, "--base", "3", "--note", "test change");
 const fresh = mkdtempSync(join(tmpdir(), "rokku-fresh-"));
 for (const name of ["manifest.json", "worker.mjs", "index.html"]) writeFileSync(join(fresh, name), readFileSync(join(pulledDir, name)));
 await fails(/was not pulled from Team Decisions/, "push", S, fresh, "--note", "test change");
 assert.match(await run("check", S, fresh), /passes the publication checks/, "check needs no base and no note");
-assert.match(await run("push", S, fresh, "--base", "4", "--note", "test change"), /Pushed Team Decisions v5/);
+assert.match(await run("push", S, fresh, "--base", "4", "--note", "test change", "--title", " Team Choices "), /Pushed Team Choices v5 \(renamed from Team Decisions\)/);
+assert.equal(state.pushed.title, "Team Choices");
 state.agentRequestsDeclared = true;
 const requestsPull = await exec(["pull", "team", join(fresh, "requests")]);
 assert.match(requestsPull.stderr, /This Creation's page asks Rokku for help \(agent_requests\), so rokku push can't publish it/);

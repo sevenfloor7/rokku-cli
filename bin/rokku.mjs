@@ -61,8 +61,8 @@ const HELP = `rokku — your Rokku account from Claude Code / Codex
   rokku guide [<dir>]                              save the Creation guide the Rokku agent reads, to <dir>/.rokku/guide/
   rokku check    <creation> [<dir>] [--note "…"] [--base N] [--records <file>] [--no-render]   run the publication checks on local source and render it, publish nothing
   rokku check    --new <dir> [--title T] [--records <file>] [--no-render]   the same for a creation not created yet
-  rokku push     <creation> [<dir>] --note "…" [--base N]   publish local source as the next version (same checks as the agent);
-                                                     builds on the version the dir was pulled at, or --base N
+  rokku push     <creation> [<dir>] --note "…" [--base N] [--title T]   publish local source as the next version (same checks as the agent);
+                                                     builds on the version the dir was pulled at, or --base N; --title renames the creation
   rokku versions <creation> [--raw]                  list every saved version
   rokku secret list | set NAME --host HOST (--creation A,B and/or --sandbox) [--header 'X-API-Key: {}'] | delete NAME
   rokku secret set NAME --from "App Key" --creation A,B   link a model Key stored in Rokku (rokku key list lists them)

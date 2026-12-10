@@ -144,7 +144,7 @@ rokku pull <creation> <dir> [--version N] [--force]
 rokku card-guide [<dir>]                                 save the guide Rokku's Agent reads before making a Home card
 rokku guide [<dir>]
 rokku check <creation> <dir> | --new <dir> [--records <file>] [--no-render]   run the publication checks and render, publish nothing
-rokku push <creation> <dir> --note "…" [--base N]        publish the next version
+rokku push <creation> <dir> --note "…" [--base N] [--title T]   publish the next version (--title renames it)
 rokku versions <creation>
 rokku trash <creation>  |  untrash <creation>
 rokku share <creation> [--on [--nickname <your name>] | --off | --remove <member>]   share a creation by code; people who join it in the Rokku App can open it
