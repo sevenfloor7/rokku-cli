@@ -26,7 +26,7 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 | Creation guide | `rokku guide [<dir>]` |
 | Automations and tasks | Create, edit, pause and delete scheduled automations; list, read, message and cancel tasks |
 | Connectors and keys | Connect services (OAuth finishes in your browser), remove connections, see and stop the connector events a Creation gets, add your own model keys, switch the model Rokku runs on or its mode, see your key's balance |
-| Chat, memory and account | Read, search and delete chat messages; read what Rokku remembers (read-only); see your plan and credits; export your account |
+| Chat, memory and account | Read, search and delete chat messages; read what Rokku remembers (read-only); connect an external memory library (any remote MCP server); see your plan and credits; export your account |
 | Your Rokku agent | `rokku ask` sends a message and streams the reply. Use it for anything without a direct command, including things that run on your phone (calendar, reminders, photos and so on); when your phone needs to confirm, the card shows up there |
 
 When you finish a whole piece of work on the user's account, run rokku handoff "…" once, with a sentence or two on what you did and why. It wakes Rokku with your note and the list of account changes, which Rokku gets on its own; other commands don't wake it. Don't hand off after each change, and don't use rokku say or rokku ask for this: they speak as the user.
@@ -165,6 +165,7 @@ rokku avatar [show [--save <dir>] | generate [<description>] [--image <file>] [-
 rokku automation [list | show | create | edit | on | off | delete | fires]
 rokku task [list | show | wait <id> [--timeout S] | message | cancel | retry]
 rokku connector [list | catalog | connect | remove | allow | events | stop-event]
+rokku connector connect --mcp-url URL --name N --unreviewed [--bearer] --placement memory_library   external memory library
 rokku key [list | providers | add | label | rotate | remove | models]
 rokku model [show | use | default | mode | usage]        the model Rokku runs on
 rokku memory [--grep text] | files [dir] | read <path> | stats   read-only
