@@ -70,6 +70,8 @@ rokku login
 
 Enter your Rokku email and the code you receive. The laptop signs in as its own device, so your phone stays signed in. It appears in the Rokku app's device list as "Rokku CLI on \<your computer>", and you can revoke it there or with `rokku logout`.
 
+You only need to do this once: the login lasts for weeks and renews itself as you use the CLI. Running `rokku login` again while it still works changes nothing and sends no code. To switch accounts, pass the other account's `--email`.
+
 Check it worked:
 
 ```bash

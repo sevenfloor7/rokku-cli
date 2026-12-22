@@ -9,7 +9,7 @@ Rokku is the user's personal-agent app. Everything you do here happens in their 
 
 ## Before anything
 
-Run `rokku whoami`. If it fails, ask the user to run `rokku login` themselves.
+Run `rokku whoami`. If it says you are not logged in or the login has expired, ask the user to run `rokku login` themselves. One login lasts for weeks and every session shares it, so don't point `ROKKU_CONFIG` at a temporary directory and don't run `rokku logout` when you finish: each new login needs an emailed code, and Rokku limits how many an account can request.
 
 ## Two ways to get things done
 

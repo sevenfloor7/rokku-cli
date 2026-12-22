@@ -2,7 +2,7 @@
 
 The user's Rokku account (their personal-agent phone app) is available through the `rokku` CLI. Run `rokku help` for commands. Everything you change shows up on their phone.
 
-- Check `rokku whoami` first. If it fails, ask the user to run `rokku login`.
+- Check `rokku whoami` first. If it says you are not logged in or the login has expired, ask the user to run `rokku login`. Every session shares that login: don't point `ROKKU_CONFIG` at a temporary directory, and don't run `rokku logout` when you finish. Emailed login codes are limited.
 - Use direct commands for creations, data, Home, themes, automations, tasks, connectors and model Keys. Use `rokku ask "…"` for anything else Rokku can do, including what runs on the user's phone (some actions need the user to confirm there); say that the message comes from a coding agent on the laptop, and send only what the user asked to hand over.
 - Never ask for or handle a key, token or password. Commands that need one prompt the user; ask the user to run them.
 - When you finish a whole piece of work on the user's account, run rokku handoff "…" once, with a sentence or two on what you did and why. It wakes Rokku with your note and the list of account changes, which Rokku gets on its own; other commands don't wake it. Don't hand off after each change, and don't use rokku say or rokku ask for this: they speak as the user.
