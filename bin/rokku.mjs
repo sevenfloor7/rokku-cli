@@ -36,7 +36,7 @@ const COMMANDS = {...creationCommands, ...avatarCommands, ...homeCommands, ...th
 // ---------- commands ----------
 const HELP = `rokku — your Rokku account from Claude Code / Codex
 
-  rokku login [--email you@x.com] [--api URL]   sign in this laptop as its own device
+  rokku login [--email you@x.com] [--api URL]   sign in this laptop as its own device; does nothing if already signed in
   rokku logout                                  revoke this laptop's session
   rokku mcp                                     run as an MCP server on stdio (for Claude Code, Codex and other agents)
   rokku whoami                                  check the login is still valid
@@ -82,8 +82,26 @@ function commandHelp(command) {
   return lines.length ? `rokku ${command}\n${lines.join("\n")}${command === "theme" ? "\nRokku's avatar is not part of the theme: to change it, use rokku avatar." : command === "avatar" ? `\n${AVATAR_HELP}` : command === "handoff" ? `\n${HANDOFF_HELP}` : ""}` : HELP;
 }
 
+// The account the saved login still works for, or null. `rokku login` asks for a new code only without one:
+// Rokku limits how many codes an email can request, and a login lasts for weeks.
+async function currentLogin(config, flags) {
+  const target = url => (url ?? DEFAULT_API).replace(/\/$/, "");
+  if (!config.access_token || !config.agent_id || target(flags.api ?? config.api) !== target(config.api)) return null;
+  let info;
+  try { info = await request(config, "GET /v1/user/info"); }
+  catch (error) { if (error.unauthorized || error.exit === EXIT.login) return null; throw error; }
+  return flags.email === undefined || flags.email.trim().toLowerCase() === info.email?.toLowerCase() ? info : null;
+}
+
 async function login(flags) {
   const config = readConfig();
+  const current = await currentLogin(config, flags);
+  if (current) {
+    // Does nothing unless an earlier login stopped before this step.
+    await reportCapabilities(config);
+    return print(`Already logged in as ${current.email} on ${apiBase(config)}; no new code needed. ` +
+      "To use another account, pass its --email. To sign in again, run rokku logout first.");
+  }
   const draft = {api: flags.api ?? config.api, client_instance_id: config.client_instance_id ?? `rokku-cli:${randomUUID()}`};
   const email = flags.email ?? await prompt("Rokku email: ");
   const challenge = await publicPost(draft, "POST /v1/auth/email/otp/request",
