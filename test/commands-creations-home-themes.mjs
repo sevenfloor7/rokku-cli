@@ -79,6 +79,7 @@ let generationPolls = 0, generationOutcome = "succeeded";
 const generationReply = () => ++generationPolls < 2 ? {id: "gen-1", state: "running", failure: null, asset: null}
   : generationOutcome === "succeeded" ? {id: "gen-1", state: "succeeded", failure: null, asset: themeAssets[0]}
   : {id: "gen-1", state: "failed", failure: "credit_exhausted", asset: null};
+let themeShare = {code: "K7Q2MX", name: "Calm", state: "ready", share_url: "https://rokku.test/t/K7Q2MX", price_credits: 0, includes_images: false, omits_images: true}, shareAdds = 0;
 const api = await fakeApi({
   "GET /v1/home-card-guide": () => guide,
   "GET /v1/artifact-guide": () => artifactGuide,
@@ -136,6 +137,14 @@ const api = await fakeApi({
     : r.body.name === "Raced" ? {status: 409, body: {code: 3001, data: null, error: {message: "resource version conflict", details: {current_version: 12, reason: "version_conflict"}}}}
     : {theme_id: randomUUID(), name: r.body.name},
   "POST /v1/design-token-themes/{theme_id}/apply": () => tokens,
+  "POST /v1/design-token-themes/{theme_id}/share": r => r.body?.price_credits === 9
+    ? {status: 409, body: {code: 3001, data: null, error: {message: "already shared", details: {reason: "theme_already_shared"}}}}
+    : {...themeShare, state: "preparing", price_credits: r.body?.price_credits ?? 0, includes_images: Boolean(r.body?.include_images)},
+  "GET /v1/design-token-themes/{theme_id}/share": () => themeShare ?? failure(404, 4004, "not shared"),
+  "POST /v1/theme-shares/{code}/withdraw": r => ({...themeShare, code: r.params.code, withdrawn_at: "2026-12-25T00:00:00Z"}),
+  "GET /v1/theme-shares": () => ({items: [{...themeShare, theme_id: themes[0].theme_id, created_at: "2026-12-24T08:00:00Z", taken_down: false, withdrawn_at: null}], next_cursor: null}),
+  "GET /v1/theme-shares/{code}": r => ({name: "Dusk", compatible: r.params.code !== "OLDAPP", price_credits: r.params.code === "PAID" ? 5 : 0, image_count: 0, document: {}}),
+  "POST /v1/theme-shares/{code}/add": () => shareAdds++ === 0 ? failure(503, 5000, "images still packing") : {theme_id: randomUUID(), name: "Dusk 2"},
   "POST /v1/design-tokens/current/undo": () => ({...tokens, theme: {kind: "system"}}),
   "POST /v1/design-tokens/current/builtin-themes/{builtin_id}/apply": r => r.params.builtin_id === "dot"
     ? {...tokens, theme: {kind: "builtin", id: "dot", version: 15, name: "dot"}}
@@ -343,6 +352,40 @@ assert.equal((await run(["theme", "set", "--file", changesFile])).code, 0);
 assert.deepEqual(last("POST /v1/design-tokens/current/apply").body.changes, [{key: "semantic/color/accent", value: "#123456"}]);
 await run(["theme", "set", "--file", changesFile, "--name", "Sea"]);
 assert.equal(last("POST /v1/design-tokens/current/apply").body.name, "Sea");
+await run(["theme", "set", "semantic/backgrounds/background.page/light={}", "--keep-overlay"]);
+assert.equal(last("POST /v1/design-tokens/current/apply").body.keep_overlay_opacity, true);
+await run(["theme", "set", "semantic/backgrounds/background.page/light={}"]);
+assert.ok(!("keep_overlay_opacity" in last("POST /v1/design-tokens/current/apply").body));
+// Sharing a saved theme waits while its images are packed, then prints the code.
+const sharePreload = join(fileDir, "share-timing.mjs");
+writeFileSync(sharePreload, `import {SHARE_POLL} from ${JSON.stringify(pathToFileURL(resolve("lib/commands/themes.mjs")).href)}; SHARE_POLL.interval = 5;`);
+const shareRun = args => run(args, "", {NODE_OPTIONS: `--import=${sharePreload}`});
+const shared = await shareRun(["theme", "share", "calm", "--images", "--price", "3"]);
+assert.equal(shared.code, 0, shared.stderr);
+assert.deepEqual(last("POST /v1/design-token-themes/{theme_id}/share").body, {include_images: true, price_credits: 3});
+assert.equal(last("POST /v1/design-token-themes/{theme_id}/share").params.theme_id, themes[0].theme_id);
+assert.match(shared.stdout, /Shared "Calm": K7Q2MX  https:\/\/rokku\.test\/t\/K7Q2MX  \(free\)  without your images\n.*rokku theme add K7Q2MX/);
+await shareRun(["theme", "share", "Calm"]);
+assert.equal(last("POST /v1/design-token-themes/{theme_id}/share").body, undefined);
+const reshared = await shareRun(["theme", "share", "Calm", "--price", "9"]);
+assert.equal(reshared.code, 4); assert.match(reshared.stderr, /already shared with other terms.*rokku theme share "Calm" --off/s);
+assert.equal((await shareRun(["theme", "share", "Calm", "--price", "-1"])).code, 64);
+const unshared = await shareRun(["theme", "share", "Calm", "--off"]);
+assert.equal(last("POST /v1/theme-shares/{code}/withdraw").params.code, "K7Q2MX");
+assert.match(unshared.stdout, /Stopped sharing "Calm" \(K7Q2MX\)/);
+assert.match((await run(["theme", "shares"])).stdout, /Calm\s+K7Q2MX\s+ready\s+free/);
+const liveShare = themeShare; themeShare = null;
+assert.match((await shareRun(["theme", "share", "Calm", "--off"])).stdout, /"Calm" has no live share link\./);
+themeShare = liveShare;
+// Adding a shared theme retries with the same key while its images are packed.
+const added = await shareRun(["theme", "add", "k7q2mx"]);
+assert.equal(added.code, 0, added.stderr);
+assert.equal(added.stdout, 'Added "Dusk 2" to your saved themes. Switch to it with: rokku theme apply "Dusk 2"');
+const adds = api.requests.filter(r => r.route === "POST /v1/theme-shares/{code}/add");
+assert.equal(adds.length, 2); assert.equal(adds[0].headers["idempotency-key"], adds[1].headers["idempotency-key"]);
+assert.match((await run(["theme", "add", "PAID"])).stderr, /costs 5 credits\. Add it from chat in the Rokku App/);
+assert.match((await run(["theme", "add", "OLDAPP"])).stderr, /needs a newer Rokku App/);
+assert.equal(api.requests.filter(r => r.route === "POST /v1/theme-shares/{code}/add").length, 2);
 const applyCount = api.requests.filter(request => request.route === "POST /v1/design-tokens/current/apply").length;
 const topLevelFile = await run(["theme", "--file", changesFile, "--name", "Sea"]);
 assert.equal(topLevelFile.code, 0, topLevelFile.stderr);

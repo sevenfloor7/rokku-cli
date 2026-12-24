@@ -20,7 +20,7 @@ Rokku is a personal AI assistant on your iPhone. With this CLI, a coding agent o
 | Creations | Create, pull, check and push new versions; see version history and bring an old version back as a new one; trash and restore; `rokku share`; usage |
 | Creation data | Read and write a Creation's stored data; wait for or watch changes |
 | Home | Add, remove, reorder and resize cards on your Home screen |
-| Themes | Show, save, apply, switch and undo themes |
+| Themes | Show, save, apply, switch, undo and share themes; add a theme someone shared |
 | Theme editing | `rokku theme values`, `rokku theme set`, `rokku theme generate`, `rokku theme image`, `rokku theme image generate` |
 | Avatar | `rokku avatar` |
 | Creation guide | `rokku guide [<dir>]` |
@@ -158,11 +158,12 @@ rokku call <creation> <METHOD> <path> [--json '{…}']     raw request to the cr
 
 rokku home [list | add --size s|m|l [--preview] | size [--preview] | move --after <other>|--before <other> [--preview] | version | remove]   s icon; m card; l wide card
 rokku theme [show [--tokens] | list | save | apply | undo | reset | delete]
-rokku theme preview [home] [chat] [--creation <c>] [<key>=<value>... | --file f] [--out <dir>]
+rokku theme preview [home] [chat] [--creation <c>] [<key>=<value>... | --file f] [--keep-overlay] [--out <dir>]
 rokku theme values [<kind>...]
-rokku theme set <key>=<value>... [--reset k1,k2] [--name <name>] | --file <changes.json|-> [--name <name>]
+rokku theme set <key>=<value>... [--reset k1,k2] [--keep-overlay] [--name <name>] | --file <changes.json|-> [--keep-overlay] [--name <name>]
 rokku theme generate --accent #RRGGBB --neutral pure|warm|cool|tinted [--tinted-background] [--contrast high] [--name <name>]
 rokku theme image [list | add <file> [--label L] | generate <prompt> --kind subject|background [--label L] [--aspect-ratio R] [--colors #RRGGBB,...] | remove <id>]
+rokku theme share <saved theme> [--images] [--price <credits>] | share <saved theme> --off | shares | add <share code>
 rokku avatar [show [--save <dir>] | generate [<description>] [--image <file>] [--count 1-3] [--out <dir>] | use <candidate_id> | use --describe "<description>" [--image <file>] | upload <folder | picture.png> [--name <name>] [--style illustration|pixel|grid] | wait <task_id> [--timeout S]]
 rokku automation [list | show | create | edit | on | off | delete | fires]
 rokku task [list | show | wait <id> [--timeout S] | message | cancel | retry]
