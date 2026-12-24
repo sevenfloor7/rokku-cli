@@ -361,11 +361,12 @@ assert.match((await run(["theme", "--help"])).stdout, /rokku theme \[preview/);
 assert.doesNotMatch(set.stdout, /Already set, unchanged/);
 assert.match((await run(["theme", "set", "semantic/color/accent=#FF6600", "--verbose"])).stdout, /Already set, unchanged: semantic\/color\/accent/);
 // a key repaired in several steps is one line, from where it started to where it ended
-themeResult.readability_adjustments.push({key: "semantic/color/text", from: "#111", to: "#000"});
+themeResult.readability_adjustments[0].reason = "color.text.primary on color.background.page in light mode: lightness gap 12, needs 30";
+themeResult.readability_adjustments.push({key: "semantic/color/text", from: "#111", to: "#000", reason: "second"});
 const merged = (await run(["theme", "set", "semantic/color/accent=#FF6600"])).stdout;
 assert.equal(merged.match(/Adjusted for readability/g).length, 1);
-assert.match(merged, /semantic\/color\/text from #eee to #000/);
-themeResult.readability_adjustments.pop();
+assert.match(merged, /semantic\/color\/text from #eee to #000 \(color\.text\.primary on color\.background\.page in light mode: lightness gap 12, needs 30\)\n/);
+themeResult.readability_adjustments.pop(); delete themeResult.readability_adjustments[0].reason;
 assert.deepEqual(JSON.parse((await run(["theme", "set", "semantic/color/accent=#FF6600", "--raw"])).stdout), themeResult);
 const fileDir = mkdtempSync(join(tmpdir(), "rokku-theme-"));
 const changesFile = join(fileDir, "changes.json");

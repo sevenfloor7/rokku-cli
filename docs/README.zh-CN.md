@@ -151,7 +151,7 @@ rokku handoff "阅读清单改成按月份分组，并放上了首页"   # 做�
 
 CLI 使用和 Rokku App 一样的全权限账号会话，请只在自己的电脑上使用。权限更窄的登录方式在计划中。
 
-在 macOS 上，登录凭据存在系统钥匙串里（条目名「rokku-cli」）。其他系统，或者设置了 `ROKKU_TOKEN_STORE=file` 时，存在 `~/.config/rokku/config.json`，文件权限是 0600。
+在 macOS 上，登录凭据存在系统钥匙串里（条目名「rokku-cli」）。其他系统，或者设置了 `ROKKU_TOKEN_STORE=file` 时，存在 `~/.config/rokku/config.json`，文件权限是 0600。`ROKKU_PROFILE=<名字>` 可另存一份登录（比如测试账号），用自己的 `config-<名字>.json` 和钥匙串条目，互不影响。CLI 每天查一次 npm，有新版本会在 stderr 提示；`ROKKU_UPDATE_CHECK=0` 可关掉。
 
 ## 费用
 

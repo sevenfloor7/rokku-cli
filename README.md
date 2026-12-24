@@ -156,11 +156,11 @@ rokku secret list | set NAME --host HOST --creation C | delete NAME   keys a cre
 rokku data list|get|put|patch|delete|import|wait|watch <creation> <collection> …
 rokku call <creation> <METHOD> <path> [--json '{…}']     raw request to the creation's backend
 
-rokku home [list | add --size s|m|l [--preview] | size [--preview] | move --after <other>|--before <other> [--preview] | version | remove]   s icon; m card; l wide card
+rokku home [list | add --size s|m|l [--preview] | size [--preview] | move --after <other>|--before <other> [--preview] | version | remove <creation>...]   s icon; m card; l wide card
 rokku theme [show [--tokens] | list | save | apply | undo | reset | delete]
 rokku theme preview [home] [chat] [--creation <c>] [<key>=<value>... | --file f] [--keep-overlay] [--out <dir>]
-rokku theme values [<kind>...]
-rokku theme set <key>=<value>... [--reset k1,k2] [--keep-overlay] [--name <name>] | --file <changes.json|-> [--keep-overlay] [--name <name>]
+rokku theme values [<kind>...]  |  export [<file>]          the keys you changed, as a set --file file
+rokku theme set <key>=<value>... [--reset k1,k2] [--keep-overlay] [--name <name>] | --file <changes.json|-> [--keep-overlay] [--write-back] [--name <name>]
 rokku theme generate --accent #RRGGBB --neutral pure|warm|cool|tinted [--tinted-background] [--contrast high] [--name <name>]
 rokku theme image [list | add <file> [--label L] | generate <prompt> --kind subject|background [--label L] [--aspect-ratio R] [--colors #RRGGBB,...] | remove <id>]
 rokku theme share <saved theme> [--images] [--price <credits>] | share <saved theme> --off | shares | add <share code>
@@ -190,7 +190,7 @@ Some steps need you, not your coding agent, by design:
 
 The CLI uses the same full-account session as the Rokku app, so keep it on your own computer. A login with narrower permissions is planned.
 
-On macOS, login tokens live in the login keychain (item "rokku-cli"). Elsewhere, or with `ROKKU_TOKEN_STORE=file`, they live in `~/.config/rokku/config.json` with file mode 0600.
+On macOS, login tokens live in the login keychain (item "rokku-cli"). Elsewhere, or with `ROKKU_TOKEN_STORE=file`, they live in `~/.config/rokku/config.json` with file mode 0600. `ROKKU_PROFILE=<name>` keeps a second login (a test account, say) apart: its own `config-<name>.json` and keychain item. Once a day the CLI checks npm and says on stderr when a newer version is out; `ROKKU_UPDATE_CHECK=0` turns that off.
 
 ## Costs
 
