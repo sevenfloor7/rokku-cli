@@ -9,6 +9,7 @@ import http from "node:http";
 import {DEFAULT_API, EXIT, CliError, fail, usage, sleep, when, requirePerson, readConfig, moveTokensToKeychain, withLock, writeConfig, apiBase, publicPost, api, request, parseFlags, readStdin, requestBody, jsonInput, seconds, matcher, validateId, prompt, print} from "../lib/core.mjs";
 import {listCreations, resolveCreation, call, shown, listRecords, getRecord, writeRecord, deleteRecord} from "../lib/creations.mjs";
 import {sourceCommand} from "../lib/source.mjs";
+import {updateNote} from "../lib/update-check.mjs";
 import {commands as creationCommands} from "../lib/commands/creations.mjs";
 import {commands as avatarCommands, AVATAR_HELP} from "../lib/commands/avatar.mjs";
 import {commands as homeCommands} from "../lib/commands/home.mjs";
@@ -76,7 +77,9 @@ Records print as their fields plus "id". put replaces a record; patch merges fie
 --file - reads stdin. API defaults to ${DEFAULT_API} (override with --api on login, or ROKKU_API).
 Exit codes: 0 ok, 1 error, 2 not yet (data/task wait, data watch), 3 not logged in, 4 conflict (someone changed it first),
 5 Rokku unreachable or busy (retry later), 6 publication checks failed, 64 bad arguments.`;
-function commandHelp(command) {
+function commandHelp(command, verb) {
+  const line = verb && COMMANDS[command]?.verbs?.[verb];
+  if (line) return line;
   const lines = COMMANDS[command] ? [`  ${COMMANDS[command].usage}`] :
     HELP.split("\n").filter(line => line.trim().startsWith(`rokku ${command} `) || line.trim() === `rokku ${command}`);
   return lines.length ? `rokku ${command}\n${lines.join("\n")}${command === "theme" ? "\nRokku's avatar is not part of the theme: to change it, use rokku avatar." : command === "avatar" ? `\n${AVATAR_HELP}` : command === "handoff" ? `\n${HANDOFF_HELP}` : ""}` : HELP;
@@ -254,13 +257,14 @@ const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.u
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   if (!command || command === "--help") return print(HELP);
-  if (command === "help") return print(rest[0] ? commandHelp(rest[0]) : HELP);
+  if (command === "help") return print(rest[0] ? commandHelp(rest[0], rest[1]) : HELP);
   if (["--version", "-v", "version"].includes(command)) return print(`rokku ${VERSION}`);
   // An unknown command is reported as unknown, not as "not logged in".
   if (!isCommand(command)) usage(`Unknown command "${command}". Run: rokku help`);
-  // `say` takes its text verbatim, even if it starts with "--".
+  // `say` takes its text verbatim, even if it starts with "--"; only a lone --help or -h asks for help.
+  if (command === "say" && rest.length === 1 && ["--help", "-h"].includes(rest[0])) return print(commandHelp("say"));
   const {positional, flags, missing = []} = command === "say" && rest[0] !== "--file" ? {positional: rest, flags: {}} : parseFlags(rest);
-  if (flags.help) return print(commandHelp(command));
+  if (flags.help) return print(commandHelp(command, positional[0]));
   // An unknown flag is reported as unknown even when it is the last argument.
   checkFlags(command, {...flags, ...Object.fromEntries(missing.map(key => [key, true]))});
   if (missing.length) usage(`--${missing[0]} needs a value`);
@@ -268,6 +272,7 @@ async function main() {
   if (command === "mcp") return (await import("../lib/mcp.mjs")).serve();
   await moveTokensToKeychain();
   const config = readConfig();
+  await updateNote(config, VERSION);
   if (command === "logout") {
     if (config.session_id && config.access_token) {
       try { await request(config, "DELETE /v1/auth/sessions/{session_id}", {params: {session_id: config.session_id}}); }

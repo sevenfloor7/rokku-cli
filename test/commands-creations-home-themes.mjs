@@ -208,6 +208,13 @@ assert.equal(refused.code, 64); assert.match(refused.stderr, /home add .* puts i
 assert.equal(last("DELETE /v1/home/artifacts/{artifact_id}"), undefined, "nothing removed without --yes");
 assert.match((await run(["home", "remove", "Ping", "--yes"])).stdout, /put it back with: rokku home add/);
 assert.equal(last("DELETE /v1/home/artifacts/{artifact_id}").query.expected_revision, "7");
+// several at once: every name is checked first, so a wrong one removes nothing
+const deletesBefore = api.requests.filter(r => r.route === "DELETE /v1/home/artifacts/{artifact_id}").length;
+assert.notEqual((await run(["home", "remove", "Ping", "Nope", "--yes"])).code, 0);
+assert.equal(api.requests.filter(r => r.route === "DELETE /v1/home/artifacts/{artifact_id}").length, deletesBefore);
+assert.match((await run(["home", "remove", "Ping", "Ping", "--yes"])).stdout, /Ping, Ping are off your Home/);
+assert.equal(api.requests.filter(r => r.route === "DELETE /v1/home/artifacts/{artifact_id}").length, deletesBefore + 2);
+assert.equal((await run(["home", "size", "Ping", "s", "extra"])).code, 64);
 
 // adding to Home is the same PATCH, for a creation not on Home yet
 const OTHER = {artifact_id: PING.artifact_id};
@@ -343,7 +350,22 @@ assert.match(set.stdout, /Theme updated \(revision 12\)/);
 assert.match(set.stdout, /  Adjusted for readability: semantic\/color\/text from #eee to #111/);
 assert.match(set.stdout, /  Still hard to read in light mode: text \(#eee\) on surface \(#fff\)/);
 assert.match((await run(["help", "theme"])).stdout, /Rokku's avatar is not part of the theme: to change it, use rokku avatar\.$/);
-assert.match(set.stdout, /Already set, unchanged: semantic\/color\/accent/);
+// a verb's help is just that verb, with the values its flags take
+for (const args of [["help", "theme", "image"], ["theme", "image", "--help"], ["theme", "image", "generate", "--help"]]) {
+  const help = (await run(args)).stdout;
+  assert.match(help, /^rokku theme image \[list \| add <file>/); assert.match(help, /--aspect-ratio 1:1\|3:4\|4:3\|2:3\|3:2\|9:16\|16:9/);
+  assert.doesNotMatch(help, /theme set/);
+}
+assert.match((await run(["theme", "share", "--help"])).stdout, /^rokku theme share <saved theme>/);
+assert.match((await run(["theme", "--help"])).stdout, /rokku theme \[preview/);
+assert.doesNotMatch(set.stdout, /Already set, unchanged/);
+assert.match((await run(["theme", "set", "semantic/color/accent=#FF6600", "--verbose"])).stdout, /Already set, unchanged: semantic\/color\/accent/);
+// a key repaired in several steps is one line, from where it started to where it ended
+themeResult.readability_adjustments.push({key: "semantic/color/text", from: "#111", to: "#000"});
+const merged = (await run(["theme", "set", "semantic/color/accent=#FF6600"])).stdout;
+assert.equal(merged.match(/Adjusted for readability/g).length, 1);
+assert.match(merged, /semantic\/color\/text from #eee to #000/);
+themeResult.readability_adjustments.pop();
 assert.deepEqual(JSON.parse((await run(["theme", "set", "semantic/color/accent=#FF6600", "--raw"])).stdout), themeResult);
 const fileDir = mkdtempSync(join(tmpdir(), "rokku-theme-"));
 const changesFile = join(fileDir, "changes.json");
@@ -352,6 +374,23 @@ assert.equal((await run(["theme", "set", "--file", changesFile])).code, 0);
 assert.deepEqual(last("POST /v1/design-tokens/current/apply").body.changes, [{key: "semantic/color/accent", value: "#123456"}]);
 await run(["theme", "set", "--file", changesFile, "--name", "Sea"]);
 assert.equal(last("POST /v1/design-tokens/current/apply").body.name, "Sea");
+// export writes the changed keys as a file set --file takes back
+const exportFile = join(fileDir, "export.json");
+valuesResult.edited = ["semantic/color/accent", "gone"]; valuesResult.values.hex["semantic/color/accent"] = "#ABCDEF";
+assert.equal(JSON.parse((await run(["theme", "export"])).stdout).changes.length, 1);
+assert.match((await run(["theme", "export", exportFile])).stdout, /to .*export\.json\. Set them again with: rokku theme set --file/);
+assert.deepEqual(JSON.parse(readFileSync(exportFile, "utf8")), {changes: [{key: "semantic/color/accent", value: "#ABCDEF"}]});
+valuesResult.edited = []; delete valuesResult.values.hex["semantic/color/accent"];
+// --write-back puts the values the theme now has into the file, repaired keys included
+const writeBackFile = join(fileDir, "write-back.json");
+writeFileSync(writeBackFile, JSON.stringify({changes: [{key: "semantic/color/accent", value: "#123456"}], reset_keys: ["semantic/color/old"]}));
+Object.assign(valuesResult.values.hex, {"semantic/color/accent": "#ABCDEF", "semantic/color/text": "#111111"});
+const wroteBack = await run(["theme", "set", "--file", writeBackFile, "--write-back"]);
+assert.equal(wroteBack.code, 0, wroteBack.stderr);
+assert.deepEqual(JSON.parse(readFileSync(writeBackFile, "utf8")), {changes: [{key: "semantic/color/accent", value: "#ABCDEF"},
+  {key: "semantic/color/text", value: "#111111"}], reset_keys: ["semantic/color/old"]});
+delete valuesResult.values.hex["semantic/color/accent"]; delete valuesResult.values.hex["semantic/color/text"];
+assert.equal((await run(["theme", "set", "semantic/color/accent=#FF6600", "--write-back"])).code, 64);
 await run(["theme", "set", "semantic/backgrounds/background.page/light={}", "--keep-overlay"]);
 assert.equal(last("POST /v1/design-tokens/current/apply").body.keep_overlay_opacity, true);
 await run(["theme", "set", "semantic/backgrounds/background.page/light={}"]);
@@ -511,6 +550,18 @@ assert.match(plainChecked.stdout, /Hello: source passes/);
 assert.match(plainChecked.stdout, new RegExp(`No Home card yet\\. To add one, read rokku card-guide ${draft} first, then write Card\\.tsx\\.`));
 assert.deepEqual(Object.keys(last("POST /v1/agents/{agent_id}/artifacts:check").body.files), ["index.html"]);
 assert.equal(last(CHECK_NEW).body.render, true);
+// a Card.tsx the manifest does not name is pointed out; rn_card without rn_source is refused before sending
+const unnamedCard = mkdtempSync(join(tmpdir(), "rokku-card-"));
+writeFileSync(join(unnamedCard, "index.html"), "<p>hi</p>");
+writeFileSync(join(unnamedCard, "Card.tsx"), "export default () => null;");
+const pageOnly = {schema_version: 2, mime_type: "text/html", entrypoint: "index.html", assets: ["index.html"]};
+writeFileSync(join(unnamedCard, "manifest.json"), JSON.stringify(pageOnly));
+assert.match((await run(["check", "--new", unnamedCard, "--no-render"])).stdout, /Card\.tsx is not sent: manifest\.json has no rn_source\. Add "rn_source": "Card\.tsx"/);
+const checksBefore = api.requests.filter(r => r.route === CHECK_NEW).length;
+writeFileSync(join(unnamedCard, "manifest.json"), JSON.stringify({...pageOnly, rn_card: {sizes: ["m"]}}));
+const missingSource = await run(["check", "--new", unnamedCard, "--no-render"]);
+assert.equal(missingSource.code, 64); assert.match(missingSource.stderr, /rn_card but no rn_source; add "rn_source": "Card\.tsx"/);
+assert.equal(api.requests.filter(r => r.route === CHECK_NEW).length, checksBefore);
 mkdirSync(join(draft, ".rokku/renders"), {recursive: true});
 writeFileSync(join(draft, ".rokku/renders/stale.png"), "stale");
 writeFileSync(join(draft, ".rokku/notes.md"), "local only");

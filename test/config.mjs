@@ -30,3 +30,15 @@ const eof = spawnSync(process.execPath, ["--input-type=module", "-e",
   {input: "", encoding: "utf8"});
 assert.equal(eof.status, 1); assert.match(eof.stdout, /input ended/);
 console.log("ok — tokens only in the keychain, sessions pruned in the 0600 file, keychain line length checked");
+
+// ROKKU_PROFILE picks its own config file (and so its own keychain entry); a bad name is refused.
+const profileHome = mkdtempSync(join(tmpdir(), "rokku-home-"));
+const configFor = env => spawnSync(process.execPath, ["--input-type=module", "-e",
+  `import {CONFIG, KEYCHAIN} from ${JSON.stringify(new URL("../lib/core.mjs", import.meta.url).href)}; process.stdout.write(JSON.stringify({CONFIG, KEYCHAIN}));`],
+  {env: {PATH: process.env.PATH, HOME: profileHome, ROKKU_TOKEN_STORE: "file", ...env}, encoding: "utf8"});
+const plain = JSON.parse(configFor({}).stdout), tester = JSON.parse(configFor({ROKKU_PROFILE: "test-1"}).stdout);
+assert.equal(plain.CONFIG, join(profileHome, ".config", "rokku", "config.json"));
+assert.equal(tester.CONFIG, join(profileHome, ".config", "rokku", "config-test-1.json"));
+assert.notEqual(plain.KEYCHAIN.account, tester.KEYCHAIN.account);
+const badProfile = configFor({ROKKU_PROFILE: "../x"});
+assert.equal(badProfile.status, 64); assert.match(badProfile.stderr, /ROKKU_PROFILE takes letters/);
