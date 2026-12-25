@@ -428,6 +428,13 @@ await failsWith(1, /put decisions\/big: Request body is \d+ bytes and the limit 
 assert.equal(state.posts, 1, "a body over the limit is not sent again");
 assert.match(await run("say", "--fix", "this", "please"), /Sent to your Rokku agent/);
 assert.equal(state.messages.at(-1), "--fix this please");
+// a lone --help (or -h) asks for help instead of being sent
+const sentBefore = state.messages.length;
+assert.match(await run("say", "--help"), /rokku say "text"/);
+assert.match(await run("say", "-h"), /rokku say "text"/);
+assert.equal(state.messages.length, sentBefore);
+await run("say", "--help", "me");
+assert.equal(state.messages.at(-1), "--help me");
 // a refresh token the server no longer accepts: the user is told to log in again
 const liveRefresh = state.refresh;
 state.refresh = "revoked-elsewhere"; state.rejectAccessOnce = true;
