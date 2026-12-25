@@ -25,7 +25,7 @@ Rokku 是 iPhone 上的个人 AI 助手。装上这个 CLI 后，电脑上的编
 | 作品 | 新建；拉取源码、检查、推送新版本；看版本历史、回滚到旧版本；放进回收站和恢复；共享码；用量 |
 | 作品数据 | 读写作品里存的数据，等待或监听数据变化 |
 | 首页 | 放上、拿下、排序、改尺寸；`s` 只显示图标，`m` 显示卡片，`l` 显示宽卡片；`home move --after/--before` 可相对其他作品排序 |
-| 主题 | 查看、保存、应用、切换、撤销 |
+| 主题 | 查看、保存、应用、切换、撤销、分享；添加别人分享的主题 |
 | 主题编辑 | `rokku theme values`、`rokku theme set`、`rokku theme generate`、`rokku theme image`、`rokku theme image generate` |
 | 头像 | `rokku avatar` |
 | 作品说明 | `rokku guide [<dir>]` |
