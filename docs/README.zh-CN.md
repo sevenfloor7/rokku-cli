@@ -139,7 +139,7 @@ rokku handoff "阅读清单改成按月份分组，并放上了首页"   # 做�
 别人把作品当模板分享给你时，不用账号就能下载：
 
 ```bash
-npx rokku-cli pull RK-XXXX-XXXX-XXXX ./my-version
+npx rokku-cli@latest pull RK-XXXX-XXXX-XXXX ./my-version
 ```
 
 运行 `rokku help` 查看全部命令和参数，或运行 `rokku help task` 查看单个命令。`rokku ask --image <file>` 可随消息发送图片，最多 4 张。完整的命令清单见[英文说明](https://github.com/sevenfloor7/rokku-cli/blob/master/README.md#commands)。

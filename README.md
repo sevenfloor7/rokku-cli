@@ -131,7 +131,7 @@ rokku ask "Make my theme warmer for the evening"  # hand something to your Rokku
 Someone shared a Creation with you as a template? This needs no account:
 
 ```bash
-npx rokku-cli pull RK-XXXX-XXXX-XXXX ./my-version
+npx rokku-cli@latest pull RK-XXXX-XXXX-XXXX ./my-version
 ```
 
 Run `rokku help` for every command and flag.
