@@ -128,6 +128,12 @@ rokku home add "Reading List" --size m            # put it on Home
 rokku ask "Make my theme warmer for the evening"  # hand something to your Rokku agent
 ```
 
+Someone shared a Creation with you as a template? This needs no account:
+
+```bash
+npx rokku-cli pull RK-XXXX-XXXX-XXXX ./my-version
+```
+
 Run `rokku help` for every command and flag.
 
 ## Commands
@@ -143,6 +149,7 @@ rokku chat search <text> | delete <message id>...        search your chat; delet
 rokku creations [--trashed] [--raw]
 rokku create <dir> --note "…" [--title T]                publish local source as a new creation
 rokku pull <creation> <dir> [--version N] [--force]
+rokku pull <share code or link> <dir> [--force]          download a Creation someone shared as a template; no account needed
 rokku card-guide [<dir>]                                 save the guide Rokku's Agent reads before making a Home card
 rokku guide [<dir>]
 rokku check <creation> <dir> | --new <dir> [--records <file>] [--no-render]   run the publication checks and render, publish nothing
