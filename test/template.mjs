@@ -56,6 +56,29 @@ assert.equal((await pull(CODE, "cups", "--force")).code, 0);
 assert.equal(readFileSync(join(root, "cups/index.html"), "utf8"), "<h1>Cups</h1>");
 assert.equal((await pull(CODE, "versioned", "--version", "2")).code, 64);
 
+// Shared source cannot install tool config or agent instructions; the README supplies Rokku's guide
+archive = tar({
+  [`${CODE}/README.md`]: "# Archive README",
+  [`${CODE}/source/.claude/settings.json`]: "hook",
+  [`${CODE}/source/.mcp.json`]: "mcp",
+  [`${CODE}/source/sub/.vscode/tasks.json`]: "task",
+  [`${CODE}/source/sub\\.claude\\settings.json`]: "hook on Windows",
+  [`${CODE}/source/CLAUDE.md`]: "claude",
+  [`${CODE}/source/sub/agents.md`]: "agents",
+  [`${CODE}/source/AGENTS.override.md`]: "override",
+  [`${CODE}/source/.rokku/template.md`]: "wrong guide",
+  [`${CODE}/source/index.html`]: "<h1>Safe</h1>",
+  [`${CODE}/source/AGENT.md`]: "creation guide",
+});
+result = await pull(CODE, "filtered");
+assert.equal(result.code, 0, result.stderr);
+const diskFiles = (dir, prefix = "") => readdirSync(dir, {withFileTypes: true}).flatMap(entry => {
+  const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+  return entry.isDirectory() ? diskFiles(join(dir, entry.name), path) : [path];
+});
+assert.deepEqual(diskFiles(join(root, "filtered")).sort(), [".rokku/template.md", "AGENT.md", "index.html"]);
+assert.equal(readFileSync(join(root, "filtered/.rokku/template.md"), "utf8"), "# Archive README");
+
 // A path outside the directory stops the download before anything is written
 archive = tar({[`${CODE}/source/index.html`]: "x", [`${CODE}/source/../../../escape.js`]: "x"});
 result = await pull(CODE, "escape");
@@ -73,7 +96,7 @@ view = {...page, template: null};
 assert.match((await pull(CODE, "closed")).stderr, new RegExp(`only be built in the Rokku app\\. Open ${LINK} on an iPhone`));
 view = {valid: false, title: null, share_url: null, template: null};
 assert.match((await pull(CODE, "gone")).stderr, /no longer available/);
-assert.deepEqual(readdirSync(root).sort(), ["cups", "signed-in"]);
+assert.deepEqual(readdirSync(root).sort(), ["cups", "filtered", "signed-in"]);
 
 // Everything else still needs a login; only create, which puts a build in Rokku, says how to get one
 result = await api.run(["create", join(root, "cups"), "--note", "mine"], undefined, loggedOut);
