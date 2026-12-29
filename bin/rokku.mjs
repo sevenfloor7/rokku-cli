@@ -9,7 +9,7 @@ import http from "node:http";
 import {DEFAULT_API, EXIT, CliError, fail, usage, sleep, when, requirePerson, readConfig, moveTokensToKeychain, withLock, writeConfig, apiBase, publicPost, api, request, parseFlags, readStdin, requestBody, jsonInput, seconds, matcher, validateId, prompt, print} from "../lib/core.mjs";
 import {listCreations, resolveCreation, call, shown, listRecords, getRecord, writeRecord, deleteRecord} from "../lib/creations.mjs";
 import {sourceCommand} from "../lib/source.mjs";
-import {shareCode, pullTemplate} from "../lib/template.mjs";
+import {checkShareRef, shareCode, pullTemplate} from "../lib/template.mjs";
 import {updateNote} from "../lib/update-check.mjs";
 import {commands as creationCommands} from "../lib/commands/creations.mjs";
 import {commands as avatarCommands, AVATAR_HELP} from "../lib/commands/avatar.mjs";
@@ -286,6 +286,7 @@ async function main() {
   // A template someone shared needs no account.
   const template = command === "pull" && shareCode(positional[0]);
   if (template) return pullTemplate(config, template, positional, flags);
+  if (command === "pull") checkShareRef(positional[0]?.trim(), Boolean(config.agent_id));
   if (!config.agent_id) fail("Not logged in. Run: rokku login" +
     (command === "create" ? ". New to Rokku? Get the iPhone app first: https://rokku.ai/?utm_source=cli" : ""), EXIT.login);
   if (command === "whoami") {
