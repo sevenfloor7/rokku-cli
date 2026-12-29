@@ -9,6 +9,7 @@ import http from "node:http";
 import {DEFAULT_API, EXIT, CliError, fail, usage, sleep, when, requirePerson, readConfig, moveTokensToKeychain, withLock, writeConfig, apiBase, publicPost, api, request, parseFlags, readStdin, requestBody, jsonInput, seconds, matcher, validateId, prompt, print} from "../lib/core.mjs";
 import {listCreations, resolveCreation, call, shown, listRecords, getRecord, writeRecord, deleteRecord} from "../lib/creations.mjs";
 import {sourceCommand} from "../lib/source.mjs";
+import {shareCode, pullTemplate} from "../lib/template.mjs";
 import {updateNote} from "../lib/update-check.mjs";
 import {commands as creationCommands} from "../lib/commands/creations.mjs";
 import {commands as avatarCommands, AVATAR_HELP} from "../lib/commands/avatar.mjs";
@@ -58,6 +59,7 @@ const HELP = `rokku — your Rokku account from Claude Code / Codex
 
   rokku create   <dir> --note "…" [--title T] [--description D --icon icon.png]   publish local source as a new creation (v1)
   rokku pull     <creation> <dir> [--version N] [--force]   download a version's source (page, Worker, Card.tsx, manifest.json)
+  rokku pull     <share code or link> <dir> [--force]       download a template someone shared; needs no login
   rokku card-guide [<dir>]                         save the guide Rokku's Agent reads before making a Home card, in <dir>/.rokku/card-guide/
   rokku guide [<dir>]                              save the Creation guide the Rokku agent reads, to <dir>/.rokku/guide/
   rokku check    <creation> [<dir>] [--note "…"] [--base N] [--records <file>] [--no-render]   run the publication checks on local source and render it, publish nothing
@@ -281,7 +283,11 @@ async function main() {
     await withLock(async () => writeConfig({api: config.api, client_instance_id: config.client_instance_id}));
     return print("Logged out; this laptop's Rokku session is revoked.");
   }
-  if (!config.agent_id) fail("Not logged in. Run: rokku login", EXIT.login);
+  // A template someone shared needs no account.
+  const template = command === "pull" && shareCode(positional[0]);
+  if (template) return pullTemplate(config, template, positional, flags);
+  if (!config.agent_id) fail("Not logged in. Run: rokku login" +
+    (command === "create" ? ". New to Rokku? Get the iPhone app first: https://rokku.ai/?utm_source=cli" : ""), EXIT.login);
   if (command === "whoami") {
     const info = await request(config, "GET /v1/user/info");
     return print({email: info.email, api: apiBase(config), agent_id: config.agent_id});
