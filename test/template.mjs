@@ -46,6 +46,20 @@ result = await api.run(["pull", CODE, join(root, "signed-in")]);
 assert.equal(result.code, 0, result.stderr);
 assert.ok(api.requests.every(r => r.headers.authorization === undefined));
 
+// A link cut short or mistyped says so and never asks for a login
+const asked = api.requests.length;
+for (const ref of ["https://rokku.ai/s/abc", "https://rokku.ai/s/", `${LINK.slice(0, -1)}`, `${LINK.slice(0, -1)}0`, "RK-23AB-CDEF"]) {
+  result = await pull(ref, "cut");
+  assert.equal(result.code, 1, ref);
+  assert.match(result.stderr, /share link is incomplete or mistyped\. Copy the whole link again/, ref);
+  assert.doesNotMatch(result.stderr, /log ?in/i, ref);
+}
+assert.match((await api.run(["pull", "https://rokku.ai/s/abc", join(root, "cut")])).stderr, /incomplete or mistyped/);
+assert.equal(api.requests.length, asked);
+// Anything else still needs one, and with a login a title may start like a code
+assert.match((await pull("Reading List", "cut")).stderr, /Not logged in/);
+assert.doesNotMatch((await api.run(["pull", "RK-2 plan", join(root, "cut")])).stderr, /incomplete or mistyped/);
+
 // A directory with files in it is left alone without --force
 writeFileSync(join(root, "cups/index.html"), "mine");
 result = await pull(CODE, "cups");
